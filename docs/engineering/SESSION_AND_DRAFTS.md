@@ -91,7 +91,7 @@ Người dùng có thể xem riêng **Bản nhập trong tab** để so với se
 
 ## 7. IMW-02 — Confirm, Cancel và Close
 
-Phạm vi này đang PLANNED. Các lệnh dùng cùng account/CSRF/preflight/revision; người dùng xác nhận trên bản đã lưu. Dirty form hoặc Save pending phải được xử lý trước. Một lệnh đang chạy khóa các lệnh khác của cùng account/document trong tab, kể cả khi page bị rời rồi mở lại.
+IMW-02 đã chạy kiểm chứng trên laptop. Các lệnh dùng cùng account/CSRF/preflight/revision và người dùng xác nhận trên bản đã lưu. Dirty form hoặc Save pending phải được xử lý trước. Một lệnh đang chạy khóa các lệnh khác của cùng account/document trong tab, kể cả khi page bị rời rồi mở lại. [IMW-02 receipt](../acceptance/IMW-02.md).
 
 ACK hợp lệ cho phép báo lệnh đã được nhận theo contract rồi Retrieve hiện hành. Mất ACK giữ khóa và cho tải lại; revision tăng làm revision đã gửi hết hiệu lực, nhưng trạng thái hiện tại có thể do người khác thay đổi. Nếu revision chưa tăng hoặc Retrieve lỗi, giữ khóa. Reconnect, reauth và enter page không tự gửi lại lệnh.
 

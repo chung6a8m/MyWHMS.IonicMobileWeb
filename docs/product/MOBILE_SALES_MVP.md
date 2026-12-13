@@ -86,7 +86,7 @@ Mặc định reload/đóng tab có thể mất input chưa lưu và các khóa 
 
 Áp dụng [Acceptance matrix](../acceptance/ACCEPTANCE_MATRIX.md). Dùng ít nhất một account đủ quyền và một account bị giới hạn; ca nghiệp vụ chính phải chạy với dữ liệu tổng hợp qua backend thật. Mock, automation ở viewport mobile, Windows laptop và điện thoại thật là các nguồn bằng chứng khác nhau.
 
-IMW-01D hoàn thành trong phạm vi laptop không tự đóng gate thiết bị hoặc pilot. Mỗi receipt ghi client SHA, backend SHA/publish profile, artifact, toolchain, dataset, origin và các giới hạn. Trạng thái hiện tại của toàn bộ runtime là **NOT_VERIFIED**.
+Mỗi receipt ghi client SHA, backend SHA/publish profile, artifact, toolchain, dataset, origin và giới hạn. IMW-01D và IMW-02 có bằng chứng laptop. [Roadmap và trạng thái từng increment](../roadmap/ROADMAP.md).
 
 [source-product]: https://github.com/chung6a8m/MyWHMS.MobileWeb/blob/d88e96b61aad551fbcf353a8b5f77e2e91f085bc/docs/product/MOBILE_SALES_MVP.md
 [ionic-navigation]: https://ionicframework.com/docs/react/navigation
