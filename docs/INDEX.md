@@ -1,6 +1,6 @@
 # Mục lục triển khai IonicMobileWeb
 
-Ngày lập: **2026-12-14 (Asia/Bangkok)**. **IMW-00: DOCUMENTED**. **IMW-01A/B: LOCAL VERIFIED** trên laptop. Xem roadmap và receipt để biết phạm vi được kiểm chứng ở mỗi increment.
+Ngày lập: **2026-12-14 (Asia/Bangkok)**. **IMW-00: DOCUMENTED**. **IMW-01A/B/C: LOCAL VERIFIED** trên laptop. Xem roadmap và receipt để biết phạm vi được kiểm chứng ở mỗi increment.
 
 ## Hồ sơ nền tảng
 
@@ -34,6 +34,7 @@ Ngày lập: **2026-12-14 (Asia/Bangkok)**. **IMW-00: DOCUMENTED**. **IMW-01A/B:
 | [IMW-00 receipt](acceptance/IMW-00.md) | Phạm vi tài liệu, kiểm tra đã chạy và phần chưa kiểm chứng |
 | [IMW-01A receipt](acceptance/IMW-01A.md) | Toolchain Windows, artifacts live/demo, mock Draft, Chromium và bfcache |
 | [IMW-01B receipt](acceptance/IMW-01B.md) | Phiên và đọc live qua Caddy HTTP/HTTPS, backend LaptopWinX64 và quyền kho |
+| [IMW-01C receipt](acceptance/IMW-01C.md) | Lưu Draft thật, reauthentication, revision conflict, mất ACK và SQL |
 | [Evidence template](acceptance/EVIDENCE_TEMPLATE.md) | Mẫu receipt cho increment tương lai; không điền PASS trước khi chạy |
 
 ## Cách đọc trạng thái và nguồn

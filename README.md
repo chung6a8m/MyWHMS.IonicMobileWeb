@@ -13,6 +13,8 @@ npm run dev:demo
 
 Mở [http://127.0.0.1:5174/im/](http://127.0.0.1:5174/im/). Chế độ demo dùng dữ liệu tổng hợp trong bộ nhớ. Từ IMW-01B, `npm run dev` dùng bootstrap và API đọc cùng origin khi truy cập qua Caddy. [Hướng dẫn kiểm chứng live](tests/integration/imw-01b/README.md).
 
+IMW-01C bổ sung Create/Update Draft thật, giữ bản nhập qua xác thực lại trong tab và khóa gửi khi mất ACK. [Hồ sơ IMW-01C LOCAL VERIFIED](docs/acceptance/IMW-01C.md).
+
 Đã kế thừa và biên soạn lại bộ hồ sơ từ [MyWHMS.MobileWeb tại `d88e96b6`](https://github.com/chung6a8m/MyWHMS.MobileWeb/tree/d88e96b61aad551fbcf353a8b5f77e2e91f085bc), bắt đầu từ [DEPLOYMENT.md](https://github.com/chung6a8m/MyWHMS.MobileWeb/blob/d88e96b61aad551fbcf353a8b5f77e2e91f085bc/docs/engineering/DEPLOYMENT.md). Kết quả nghiệm thu của client cũ là tài liệu tham khảo, không phải bằng chứng runtime của client mới.
 
 ## Baseline và các thay đổi chính
