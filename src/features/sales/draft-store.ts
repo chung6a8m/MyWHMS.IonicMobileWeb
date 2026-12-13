@@ -40,6 +40,8 @@ export class DraftStore {
     return [...(this.records.get(ownerId)?.values() ?? [])].some(record => record.dirty);
   }
 
+  hasUnsavedInput = () => [...this.records.keys()].some(ownerId => this.hasDirty(ownerId));
+
   discardInput(ownerId: string, key: string) {
     if (this.records.get(ownerId)?.delete(key)) {
       for (const listener of this.listeners) listener();

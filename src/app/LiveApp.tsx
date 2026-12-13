@@ -1,5 +1,6 @@
+import { IonButton } from '@ionic/react';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { useEffect, useLayoutEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react';
 import { DraftStore } from '../features/sales/draft-store';
 import { OperationRegistry } from '../features/sales/operation-registry';
 import { SaveController } from '../features/sales/save-controller';
@@ -9,7 +10,10 @@ import { SessionCoordinator } from '../features/session/session-coordinator';
 import { setAccountMask } from '../features/session/visibility-mask';
 import { createLiveEnvironment } from '../shared/api/live-gateway';
 import { AppRoutes } from './AppRoutes';
+import { AssetBoundary } from './AssetBoundary';
+import { ClientReleaseMonitor, readClientRelease } from './client-release';
 import { createQueryClient } from './query-client';
+import { ReleaseNotice } from './ReleaseNotice';
 
 function createEnvironment() {
   const live = createLiveEnvironment();
@@ -17,8 +21,15 @@ function createEnvironment() {
   const queryClient = createQueryClient();
   const drafts = new DraftStore();
   const operations = new OperationRegistry();
-  const save = new SaveController(session, drafts, operations, owner => live.gatewayFor(owner));
-  return { live, session, queryClient, drafts, operations, save };
+  const entry = readClientRelease(document);
+  const matchesBuild = typeof entry === 'object' && entry.buildId === __IMW_TRIAL_BUILD_ID__;
+  const ordinaryBuild = entry === 'untracked' && !__IMW_TRIAL_BUILD_ID__;
+  const release = new ClientReleaseMonitor(matchesBuild || ordinaryBuild ? entry : 'invalid');
+  const save = new SaveController(
+    session, drafts, operations, owner => live.gatewayFor(owner), undefined, undefined,
+    ordinaryBuild ? undefined : release.verifyBeforeWrite,
+  );
+  return { live, session, queryClient, drafts, operations, save, release };
 }
 
 function SessionExpiry({ session, expiration }: { session: SessionCoordinator; expiration: string | null }) {
@@ -40,7 +51,26 @@ function SessionExpiry({ session, expiration }: { session: SessionCoordinator; e
 }
 
 export default function LiveApp() {
-  const [{ live, session, queryClient, drafts, operations, save }] = useState(createEnvironment);
+  const [{ live, session, queryClient, drafts, operations, save, release }] = useState(createEnvironment);
+  const releaseWritable = useSyncExternalStore(release.subscribe, release.canWrite);
+
+  useEffect(() => {
+    if (release.getSnapshot() === 'untracked' || release.getSnapshot() === 'incompatible') return;
+    const check = () => {
+      if (document.visibilityState !== 'hidden') void release.verify();
+    };
+    check();
+    const timer = window.setInterval(check, 30_000);
+    window.addEventListener('focus', check);
+    window.addEventListener('pageshow', check);
+    document.addEventListener('visibilitychange', check);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', check);
+      window.removeEventListener('pageshow', check);
+      document.removeEventListener('visibilitychange', check);
+    };
+  }, [release]);
 
   useLayoutEffect(() => {
     if (typeof BroadcastChannel === 'undefined') return;
@@ -81,6 +111,7 @@ export default function LiveApp() {
   return (
     <QueryClientProvider client={queryClient}>
       <div className="imw-live">
+        <ReleaseNotice release={release} drafts={drafts} operations={operations} />
         <SessionBoundary
           session={session}
           queryClient={queryClient}
@@ -98,28 +129,36 @@ export default function LiveApp() {
           {({ context, token }) => (
             <>
               <SessionExpiry session={session} expiration={context.ExpiresUtc} />
-              <AppRoutes
-                context={context}
-                generation={token.generation}
-                gateway={live.gatewayFor(token.accountId, error => {
-                  if (!session.isCurrent(token)) return;
-                  if (error.code === 'NotLoggedIn' || error.code === 'AccountInactive') {
-                    session.rejectContext(error.code);
-                    return;
-                  }
-                  if (error.code === 'AccountChanged') {
-                    session.invalidate('changed');
-                  } else {
-                    // Recheck permissions without refetching the same refused document on unchanged scope.
-                    setAccountMask(document, true);
-                  }
-                  void session.revalidate();
-                })}
-                drafts={drafts}
-                operations={operations}
-                save={save}
-                showCatalog
-              />
+              <AssetBoundary fallback={retry => (
+                <div className="imw-session-status">
+                  <p role="alert">Không mở được màn hình hiện tại.</p>
+                  <IonButton onClick={retry}>Mở lại màn hình</IonButton>
+                </div>
+              )}>
+                <AppRoutes
+                  context={context}
+                  generation={token.generation}
+                  gateway={live.gatewayFor(token.accountId, error => {
+                    if (!session.isCurrent(token)) return;
+                    if (error.code === 'NotLoggedIn' || error.code === 'AccountInactive') {
+                      session.rejectContext(error.code);
+                      return;
+                    }
+                    if (error.code === 'AccountChanged') {
+                      session.invalidate('changed');
+                    } else {
+                      // Recheck permissions without refetching the same refused document on unchanged scope.
+                      setAccountMask(document, true);
+                    }
+                    void session.revalidate();
+                  })}
+                  drafts={drafts}
+                  operations={operations}
+                  save={save}
+                  releaseWritesBlocked={!releaseWritable}
+                  showCatalog
+                />
+              </AssetBoundary>
             </>
           )}
         </SessionBoundary>

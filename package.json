@@ -19,7 +19,9 @@
     "test:integration": "node tests/integration/imw-01b/live.mjs",
     "test:integration:draft": "node tests/integration/imw-01c/drafts.mjs",
     "build": "vite build --mode live",
-    "build:demo": "vite build --mode demo"
+    "build:trial": "node scripts/build-trial.mjs",
+    "build:demo": "vite build --mode demo",
+    "trial": "node scripts/trial.mjs"
   },
   "dependencies": {
     "@ionic/react": "9.1.0",

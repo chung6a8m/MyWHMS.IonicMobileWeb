@@ -53,6 +53,7 @@ export class SaveController {
     private readonly gatewayFor: (ownerId: string) => SalesGateway,
     private readonly online: () => boolean = () => navigator.onLine,
     private readonly timeoutMs = salesWriteTimeoutMs,
+    private readonly verifyRelease?: () => Promise<boolean>,
   ) {}
 
   getErrors(ownerId: string, key: string) {
@@ -80,6 +81,10 @@ export class SaveController {
     if (!this.operations.begin(ownerId, key, { operationId, token, request, sourceWarehouseId })) return 'blocked';
 
     await this.session.revalidate();
+    if (this.verifyRelease && this.session.isCurrent(token) && !await this.verifyRelease()) {
+      this.operations.settle(ownerId, key, operationId, { state: 'rejected', code: 'ReleaseUnavailable' });
+      return this.session.isCurrent(token) ? 'blocked' : 'stale';
+    }
     const checked = this.session.getSnapshot();
     if (!this.session.isCurrent(token) || checked.phase !== 'ready') {
       this.operations.settle(ownerId, key, operationId, { state: 'rejected', code: 'ContextChanged' });

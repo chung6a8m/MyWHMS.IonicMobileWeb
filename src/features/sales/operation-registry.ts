@@ -25,6 +25,11 @@ export class OperationRegistry {
     return () => this.listeners.delete(listener);
   };
 
+  hasPendingOperation = () => [...this.records.values()].some(record => record.state === 'pending');
+
+  hasUnresolvedOperation = () => [...this.records.values()].some(record => record.state === 'pending'
+    || record.state === 'unknown' || (record.state === 'acknowledged' && !record.hydrated));
+
   get(ownerId: string, key: string) {
     return this.records.get(JSON.stringify([ownerId, key]));
   }

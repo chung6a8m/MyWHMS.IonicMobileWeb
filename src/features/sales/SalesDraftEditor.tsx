@@ -69,7 +69,7 @@ function fromOrder(ownerId: string, key: string, order: OrderView): DraftRecord 
 }
 
 export function SalesDraftEditor({ draftKey, order, initiallySaved }: Props) {
-  const { context, generation, messages, drafts, operations, save } = useRouteServices();
+  const { context, generation, messages, drafts, operations, save, releaseWritesBlocked } = useRouteServices();
   const ownerId = context.UserId;
   const navigate = useNavigate();
   const client = useQueryClient();
@@ -195,7 +195,7 @@ export function SalesDraftEditor({ draftKey, order, initiallySaved }: Props) {
   }
 
   async function submit() {
-    if (locked || document.documentElement.hasAttribute('data-imw-masked')) return;
+    if (locked || releaseWritesBlocked || document.documentElement.hasAttribute('data-imw-masked')) return;
     const actionPath = window.location.pathname;
     if (!drafts.get(ownerId, draftKey)) drafts.upsert(current);
     setFeedback('');
@@ -468,7 +468,7 @@ export function SalesDraftEditor({ draftKey, order, initiallySaved }: Props) {
                   {messages.discard}
                 </IonButton>
               )}
-              <IonButton disabled={locked} onClick={() => void submit()}>{hasPending ? messages.saving : messages.save}</IonButton>
+              <IonButton disabled={locked || releaseWritesBlocked} onClick={() => void submit()}>{hasPending ? messages.saving : messages.save}</IonButton>
             </div>
           </IonToolbar>
         </IonFooter>

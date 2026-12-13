@@ -11,7 +11,7 @@ import { GatewayError } from '../../src/shared/api/gateway';
 const owner = '101';
 const draftKey = 'new:save';
 
-async function setup() {
+async function setup(verifyRelease?: () => Promise<boolean>) {
   const mock = createMockEnvironment();
   const session = new SessionCoordinator(mock.context);
   const drafts = new DraftStore();
@@ -27,7 +27,7 @@ async function setup() {
       dispatched.count++;
       return gateway.saveDraft(request);
     },
-  }), () => network.online);
+  }), () => network.online, undefined, verifyRelease);
   return { mock, session, drafts, operations, dispatched, save, network, gateway };
 }
 
@@ -56,6 +56,20 @@ test('offline before dispatch does not enqueue any work when the connection retu
   network.online = true;
   await Promise.resolve();
   expect(dispatched.count).toBe(0);
+});
+
+test('release compatibility locks dispatch without clearing or replaying the draft', async () => {
+  let compatible = false;
+  const { drafts, save, dispatched, operations } = await setup(async () => compatible);
+  const raw = drafts.get(owner, draftKey)?.input;
+  expect(await save.save(owner, draftKey)).toBe('blocked');
+  expect(operations.get(owner, draftKey)).toMatchObject({ state: 'rejected', code: 'ReleaseUnavailable' });
+  expect(drafts.get(owner, draftKey)?.input).toEqual(raw);
+  compatible = true;
+  await Promise.resolve();
+  expect(dispatched.count).toBe(0);
+  expect(await save.save(owner, draftKey)).toBe('saved');
+  expect(dispatched.count).toBe(1);
 });
 
 test('validation preserves raw input and a known rejection allows one later explicit dispatch', async () => {
