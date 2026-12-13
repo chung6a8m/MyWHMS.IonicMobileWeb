@@ -119,6 +119,13 @@ button:focus-visible {
   margin-block: 1.2rem;
 }
 
+.imw-catalog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.65rem;
+  margin-block-start: 0.7rem;
+}
+
 .imw-filters ion-select,
 .imw-filters ion-input,
 .imw-fields ion-select,
@@ -201,7 +208,8 @@ button:focus-visible {
 }
 
 .imw-order-link,
-.imw-lookup-list button {
+.imw-lookup-list button,
+.imw-lookup-readonly {
   align-items: flex-start;
   background: transparent;
   color: inherit;
@@ -230,7 +238,8 @@ button:focus-visible {
   border-radius: 0.65rem;
 }
 
-.imw-lookup-list button {
+.imw-lookup-list button,
+.imw-lookup-readonly {
   border-radius: inherit;
   flex-direction: column;
   gap: 0.22rem;

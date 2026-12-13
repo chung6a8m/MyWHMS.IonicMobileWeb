@@ -3,7 +3,7 @@ import type { DraftStore } from '../features/sales/draft-store';
 import type { OperationRegistry } from '../features/sales/operation-registry';
 import type { SaveController } from '../features/sales/save-controller';
 import type { MobileBootstrapV1 } from '../shared/api/contracts';
-import type { SalesGateway } from '../shared/api/gateway';
+import { GatewayError, type SalesGateway } from '../shared/api/gateway';
 import type { Messages } from '../shared/i18n/messages';
 
 export type RouteServices = {
@@ -13,6 +13,7 @@ export type RouteServices = {
   drafts: DraftStore;
   operations: OperationRegistry;
   save: SaveController;
+  allowWrites: boolean;
   messages: Messages;
 };
 
@@ -30,4 +31,21 @@ export function salesKey(context: MobileBootstrapV1, generation: number) {
 
 export function canUseSalesDraft(context: MobileBootstrapV1) {
   return context.Capabilities.CanReadSalesDrafts && context.Permissions.includes('MasterData:Read');
+}
+
+export function readErrorMessage(error: unknown, messages: Messages) {
+  if (error instanceof GatewayError) {
+    switch (error.code) {
+      case 'DocumentUnavailable':
+        return messages.unavailableDocument;
+      case 'WarehouseScopeDenied':
+      case 'AccessDenied':
+        return messages.forbidden;
+      case 'AntiforgeryRejected':
+        return messages.antiforgeryFailed;
+      case 'UnsupportedContract':
+        return messages.unsupportedContract;
+    }
+  }
+  return messages.readFailed;
 }

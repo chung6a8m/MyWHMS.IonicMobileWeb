@@ -25,6 +25,8 @@ Một increment có thể đóng một phần gate bằng evidence có phạm vi
 
 [IMW-01A LOCAL VERIFIED](IMW-01A.md) ghi G01 trên Windows và phần fixture của G02/G03/G04/G07/G08/G10/G11. Các ca live, CI hosted và thiết bị thật vẫn có trạng thái riêng.
 
+[IMW-01B LOCAL VERIFIED](IMW-01B.md) bổ sung phần live read trên laptop của G02/G03/G04/G05/G11 với backend và Caddy HTTP/HTTPS. Hosted CI và thiết bị thật giữ trạng thái riêng.
+
 ## 2. Foundation, navigation và overlay
 
 | Case | Gate | Kỳ vọng và evidence tối thiểu |

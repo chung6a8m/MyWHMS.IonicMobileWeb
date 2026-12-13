@@ -15,6 +15,8 @@
     "lint": "eslint .",
     "test:unit": "vitest run",
     "test:e2e": "playwright test",
+    "test:e2e:contract": "playwright test tests/browser/live-contract.spec.ts",
+    "test:integration": "node tests/integration/imw-01b/live.mjs",
     "build": "vite build --mode live",
     "build:demo": "vite build --mode demo"
   },

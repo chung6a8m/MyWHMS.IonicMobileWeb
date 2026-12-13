@@ -14,7 +14,7 @@ import { PageHeader } from '../../shared/ui/PageHeader';
 import { LookupModal } from '../lookups/LookupModal';
 import type { DraftRecord } from './draft-store';
 import { EditorDecisionModal } from './EditorDecisionModal';
-import { useEditorDialog } from './use-editor-dialog';
+import { useAccountDialog } from '../../shared/ui/use-account-dialog';
 
 type Props = { draftKey: string; order?: OrderView; initiallySaved?: boolean };
 const maxLineId = 9223372036854775807n;
@@ -75,7 +75,7 @@ export function SalesDraftEditor({ draftKey, order, initiallySaved }: Props) {
   const pageContent = useRef<HTMLElement>(null);
   const productsHeading = useId();
   const customerError = useId();
-  const overlays = useEditorDialog();
+  const overlays = useAccountDialog<'customer' | 'product' | 'leave' | 'discard'>();
   const [initialDate] = useState(localDate);
   const [feedback, setFeedback] = useState(initiallySaved ? messages.saved : '');
   const [formErrors, setFormErrors] = useState<Record<string, string>>();

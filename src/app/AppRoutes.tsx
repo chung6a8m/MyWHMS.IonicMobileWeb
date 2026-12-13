@@ -10,11 +10,11 @@ import { newSalesOrderPath, salesOrdersPath } from './navigation';
 import { RouteServicesContext, type RouteServices } from './route-services';
 import './sales.css';
 
-type AppRoutesProps = Omit<RouteServices, 'messages'> & { language?: Language };
+type AppRoutesProps = Omit<RouteServices, 'messages' | 'allowWrites'> & { language?: Language; allowWrites?: boolean };
 
-export function AppRoutes({ language = 'vi', ...services }: AppRoutesProps) {
+export function AppRoutes({ language = 'vi', allowWrites = true, ...services }: AppRoutesProps) {
   return (
-    <RouteServicesContext.Provider value={{ ...services, messages: dictionaries[language] }}>
+    <RouteServicesContext.Provider value={{ ...services, allowWrites, messages: dictionaries[language] }}>
       <IonReactRouter basename="/im">
         <IonRouterOutlet swipeGesture={false}>
           <Route path="/" element={<Navigate to={salesOrdersPath} replace />} />
