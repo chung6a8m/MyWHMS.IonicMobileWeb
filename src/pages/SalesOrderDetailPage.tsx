@@ -1,0 +1,92 @@
+import { IonBadge, IonButton, IonContent, IonPage, IonSpinner, useIonViewWillEnter } from '@ionic/react';
+import { useQuery } from '@tanstack/react-query';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
+import { salesOrdersPath } from '../app/navigation';
+import { canUseSalesDraft, salesKey, useRouteServices } from '../app/route-services';
+import { SalesDraftEditor } from '../features/sales/SalesDraftEditor';
+import type { OrderView } from '../shared/api/contracts';
+import { OrderState } from '../shared/ui/OrderState';
+import { PageHeader } from '../shared/ui/PageHeader';
+
+function orderIdValid(id: string) {
+  return /^[1-9][0-9]{0,18}$/.test(id) && BigInt(id) <= 9223372036854775807n;
+}
+
+function ReadOnlyOrder({ order }: { order: OrderView }) {
+  const { messages } = useRouteServices();
+  const document = order.document;
+  return (
+    <>
+      <div className="imw-heading">
+        <p className="imw-order-number">{order.orderNumber || document.Id}</p>
+        <IonBadge color="light"><OrderState state={document.State} /></IonBadge>
+      </div>
+      <p>
+        <strong>{messages.readonly}</strong>
+        {!order.supported && <> · {messages.unsupported}</>}
+      </p>
+      <dl className="imw-card imw-panel imw-order-detail">
+        <div><dt>{messages.customer}</dt><dd>{order.customerName}</dd></div>
+        <div><dt>{messages.warehouse}</dt><dd>{order.warehouseName}</dd></div>
+        <div><dt>{messages.date}</dt><dd>{document.OrderDate}</dd></div>
+        <div><dt>{messages.total}</dt><dd>{order.total ?? messages.totalPending}</dd></div>
+      </dl>
+      <h2>{messages.products}</h2>
+      <ul className="imw-summary-lines">
+        {document.Lines.map(line => (
+          <li className="imw-card imw-panel" key={line.LineId}>
+            <strong>{order.lineLabels[line.LineId]?.productName || `${messages.line} ${line.LineId}`}</strong>
+            <span>{line.Quantity} {order.lineLabels[line.LineId]?.unitName} × {line.UnitPrice}</span>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+export function SalesOrderDetailPage() {
+  const { messages, context, generation, gateway } = useRouteServices();
+  const { orderId = '' } = useParams();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const valid = orderIdValid(orderId);
+  const canRead = context.Capabilities.CanReadSalesDrafts && context.Warehouses.length > 0;
+  const order = useQuery({
+    queryKey: [...salesKey(context, generation), 'order', orderId, context.Warehouses.map(item => item.Id)],
+    enabled: valid && canRead,
+    queryFn: () => gateway.retrieveOrder(orderId),
+    retry: false,
+  });
+  const refresh = order.refetch;
+  useIonViewWillEnter(() => {
+    if (valid && canRead) void refresh();
+  }, [canRead, valid, refresh]);
+
+  const visibleOrder = canRead && order.isSuccess && context.Warehouses.some(item => item.Id === order.data.document.WarehouseId)
+    ? order.data
+    : undefined;
+  const saved = location.state?.saved === true;
+  if (visibleOrder?.supported && canUseSalesDraft(context) && context.Capabilities.CanUpdateSalesDraft) {
+    return <SalesDraftEditor key={orderId} draftKey={`existing:${orderId}`} order={visibleOrder} initiallySaved={saved} />;
+  }
+  return (
+    <IonPage>
+      <PageHeader title={messages.detail} onBack={() => navigate(salesOrdersPath)} />
+      <IonContent>
+        <main className="imw-content">
+          <h1>{messages.detail}</h1>
+          {!valid && <p role="alert">{messages.invalidId}</p>}
+          {valid && !canRead && <p role="status">{messages.forbidden}</p>}
+          {valid && canRead && order.isPending && <p className="imw-status" role="status"><IonSpinner aria-hidden="true" /> {messages.loading}</p>}
+          {valid && canRead && (order.isError || (order.isSuccess && !visibleOrder)) && (
+            <div className="imw-notice" role="alert">
+              <p>{messages.readFailed}</p>
+              <IonButton fill="outline" onClick={() => void refresh()}>{messages.retryRead}</IonButton>
+            </div>
+          )}
+          {visibleOrder && <ReadOnlyOrder order={visibleOrder} />}
+        </main>
+      </IonContent>
+    </IonPage>
+  );
+}
