@@ -12,7 +12,7 @@ Nguồn kế thừa: [MyWHMS.MobileWeb tại `d88e96b6`][source-roadmap]. Backen
 | **IMW-01A** | Foundation Ionic React/React Router, toolchain Node 26, lockfile, shell `/im/`, UI fixture và CI frontend tối thiểu | IMW-00 | G01/G04/G08/G11 ở phạm vi mock | [LOCAL VERIFIED](../acceptance/IMW-01A.md) |
 | **IMW-01B** | Session/bootstrap, list/detail/lookup thật và Caddy dev cùng origin | IMW-01A + backend baseline đã qualification | G02/G03/G04/G05/G11 | [LOCAL VERIFIED](../acceptance/IMW-01B.md) |
 | **IMW-01C** | Create/Update/Retrieve Draft, revision, giữ input trong tab, recovery và khóa outcome unknown | IMW-01B | G03/G04/G05/G06/G07/G11 | [LOCAL VERIFIED](../acceptance/IMW-01C.md) |
-| **IMW-01D** | Artifact live tĩnh, manifest, Caddy trial, release/rollback, stop/reopen laptop | IMW-01C | G02/G06/G08/G09/G10 | PLANNED |
+| **IMW-01D** | Artifact live tĩnh, manifest, Caddy trial, release/rollback, stop/reopen laptop | IMW-01C | G02/G06/G08/G09/G10 | [LOCAL VERIFIED](../acceptance/IMW-01D.md) |
 | **IMW-02** | Confirm/Cancel/Close và đối chiếu reservation theo backend hiện hữu | IMW-01D + giao phạm vi increment | G05/G07/G10; ca vòng đời đơn | PLANNED |
 | **IMW-03** | Khôi phục bản nhập IndexedDB opt-in với dữ liệu tổng hợp | IMW-01D; rà ảnh hưởng IMW-02 nếu đã có + giao phạm vi increment | G03/G07/G11/G12 | PLANNED |
 | **IMW-04** | Hồ sơ pilot trên laptop với dữ liệu tổng hợp; thiết bị thật để NOT_VERIFIED theo OWN-IMW-07 | Các increment được chọn cho pilot + quyết định quyền/dữ liệu/môi trường | G02/G05/G08/G09/G10 | PLANNED |

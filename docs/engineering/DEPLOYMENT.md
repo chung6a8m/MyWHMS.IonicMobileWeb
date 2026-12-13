@@ -1,6 +1,6 @@
 # Triển khai độc lập qua Caddy cùng origin
 
-Kế thừa [DEPLOYMENT của MobileWeb tại d88e96b6][source-deployment], biên soạn lại cho Ionic ngày **2026-12-14**. IMW-01B đã kiểm chứng Caddy dev HTTP/HTTPS loopback. Phần artifact và rollback thuộc IMW-01D. [IMW-01B receipt](../acceptance/IMW-01B.md).
+Kế thừa [DEPLOYMENT của MobileWeb tại d88e96b6][source-deployment], biên soạn lại cho Ionic ngày **2026-12-14**. IMW-01B đã kiểm chứng Caddy dev HTTP/HTTPS loopback. IMW-01D đã kiểm chứng artifact tĩnh, activate, rollback và mở lại trên HTTP loopback. [IMW-01B receipt](../acceptance/IMW-01B.md) · [IMW-01D receipt](../acceptance/IMW-01D.md).
 
 ## 1. Topology và đường dẫn
 
@@ -122,7 +122,7 @@ Launcher cần làm theo thứ tự:
 4. Serve/activate ghi buildId/checksums và receipt, giữ process Caddy; verify endpoint/health qua public origin.
 5. Rollback bằng activate release trước đã giữ, sau khi kiểm tra backend hiện tại còn tương thích. Không rollback DB để quay UI.
 
-Interface script dự kiến, chưa hiện thực ở IMW-00:
+Từ checkout sạch, chạy `npm run build:trial -- <thư-mục-output-mới> <client-sha>`. Lệnh này tạo manifest đầy đủ cho trial. `npm run build` vẫn giữ build live thông thường dùng trong frontend CI. Chạy activate và serve với cùng publication MyWHMS:
 
 ```powershell
 $ionicTrial = 'C:/MyWHMS/IonicMobileTrial'
@@ -130,8 +130,8 @@ $backendPublish = 'C:/path/to/runtime/release/published'
 $backendManifest = 'C:/path/to/runtime/release/publish-provenance.json'
 $backendPort = 5000
 $caddy = 'C:/Tools/caddy/caddy.exe'
-npm run trial -- activate dist $ionicTrial $backendPublish $backendManifest
-npm run trial -- serve $caddy $ionicTrial http://127.0.0.1:8080 $backendPort $backendPublish $backendManifest
+npm run trial -- activate .local/imw-01d-a $ionicTrial $backendPublish $backendManifest
+npm run trial -- serve $caddy $ionicTrial http://127.0.0.1:8091 $backendPort $backendPublish $backendManifest
 # Rollback only to a retained compatible release:
 npm run trial -- activate "$ionicTrial/releases/<previousBuildId>" $ionicTrial $backendPublish $backendManifest
 ```
