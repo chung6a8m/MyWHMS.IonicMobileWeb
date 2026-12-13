@@ -1,6 +1,7 @@
 import type { OrderView, SalesDocumentResponse, SalesOrderSaveRequest } from '../../shared/api/contracts';
 import { GatewayError, salesWriteTimeoutMs, type SalesGateway } from '../../shared/api/gateway';
 import { buildSaveRequest, isSalesDocumentResponse } from '../../shared/api/validation';
+import type { DraftRecoveryCoordinator } from '../recovery/draft-recovery';
 import type { ContextToken, SessionCoordinator } from '../session/session-coordinator';
 import type { DraftRecord, DraftStore } from './draft-store';
 import type { OperationRegistry } from './operation-registry';
@@ -55,7 +56,12 @@ export class SaveController {
     private readonly timeoutMs = salesWriteTimeoutMs,
     private readonly verifyRelease?: () => Promise<boolean>,
     private readonly lifecycleBlocks?: (ownerId: string, orderId: string) => boolean,
-  ) {}
+    private readonly recovery?: DraftRecoveryCoordinator,
+  ) {
+    recovery?.observeReconciled((ownerId, key, marker) => {
+      if (marker.kind === 'draft') this.operations.releaseReconciledUpdate(ownerId, key, marker.operationId);
+    });
+  }
 
   getErrors(ownerId: string, key: string) {
     return this.errors.get(JSON.stringify([ownerId, key]));
@@ -102,6 +108,22 @@ export class SaveController {
       return 'blocked';
     }
 
+    if (this.recovery) {
+      const persisted = await this.recovery.prepare(ownerId, key, {
+        operationId, kind: 'draft', documentId: request.Id, revision: request.Revision,
+        sourceWarehouseId, targetWarehouseId: request.WarehouseId,
+      });
+      if (!persisted) {
+        this.operations.settle(ownerId, key, operationId, { state: 'rejected', code: 'StorageUnavailable' });
+        return this.session.isCurrent(token) ? 'blocked' : 'stale';
+      }
+      if (!this.session.isCurrent(token) || !this.online()) {
+        await this.recovery.finish(ownerId, key, operationId, false);
+        this.operations.settle(ownerId, key, operationId, { state: 'rejected', code: 'ContextChanged' });
+        return this.session.isCurrent(token) ? 'blocked' : 'stale';
+      }
+    }
+
     const gateway = this.gatewayFor(ownerId);
     let ack: SalesDocumentResponse;
     try {
@@ -114,15 +136,19 @@ export class SaveController {
         if (stillCurrent && contextWasInvalidated(error.code)) {
           this.session.invalidate('changed');
           void this.session.revalidate();
+          await this.recovery?.finish(ownerId, key, operationId, false);
           return 'stale';
         }
-        return stillCurrent ? 'rejected' : 'stale';
+        await this.recovery?.finish(ownerId, key, operationId, false);
+        return this.session.isCurrent(token) ? 'rejected' : 'stale';
       }
       this.operations.settle(ownerId, key, operationId, { state: 'unknown' });
+      this.recovery?.markUnknown(ownerId, key, operationId);
       return stillCurrent ? 'unknown' : 'stale';
     }
 
     this.operations.settle(ownerId, key, operationId, { state: 'acknowledged', ack, hydrated: false });
+    await this.recovery?.finish(ownerId, key, operationId, true);
     return this.retrieveAcknowledged(ownerId, key, token, operationId, ack);
   }
 
@@ -170,6 +196,15 @@ export class SaveController {
       if (!this.session.isCurrent(token) || this.operations.get(ownerId, key) !== operation) return 'stale';
       if (order.document.Revision !== displayedRevision) return 'changed';
       if (BigInt(order.document.Revision) <= BigInt(sentRevision)) return 'not-advanced';
+
+      if (this.recovery) {
+        const local = operation.state === 'unknown'
+          ? await this.recovery.finish(ownerId, key, operation.operationId, true, false)
+          : await this.recovery.discard(ownerId, key);
+        const cleanup = this.recovery.getPendingCleanup(ownerId);
+        if (!local && (cleanup?.key !== key || cleanup.operationId !== operation.operationId)) return 'blocked';
+        if (!this.session.isCurrent(token) || this.operations.get(ownerId, key) !== operation) return 'stale';
+      }
 
       if (order.supported) {
         this.drafts.upsert(recordFromOrder(ownerId, key, order, this.drafts.get(ownerId, key)));

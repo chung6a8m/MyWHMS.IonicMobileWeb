@@ -1,6 +1,9 @@
 import { IonButton } from '@ionic/react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react';
+import { DraftRecoveryCoordinator } from '../features/recovery/draft-recovery';
+import { IndexedDraftRecoveryStorage } from '../features/recovery/recovery-storage';
+import { RecoveryNotice } from '../features/recovery/RecoveryNotice';
 import { DraftStore } from '../features/sales/draft-store';
 import { OrderLifecycleController } from '../features/sales/order-lifecycle';
 import { OperationRegistry } from '../features/sales/operation-registry';
@@ -23,15 +26,21 @@ function createEnvironment() {
   const drafts = new DraftStore();
   const operations = new OperationRegistry();
   const entry = readClientRelease(document);
-  const matchesBuild = typeof entry === 'object' && entry.buildId === __IMW_TRIAL_BUILD_ID__;
+  const matchesBuild = typeof entry === 'object' && entry.buildId === __IMW_TRIAL_BUILD_ID__
+    && entry.draftRecovery === __IMW_DRAFT_RECOVERY__;
   const ordinaryBuild = entry === 'untracked' && !__IMW_TRIAL_BUILD_ID__;
   const release = new ClientReleaseMonitor(matchesBuild || ordinaryBuild ? entry : 'invalid');
   const verifyRelease = ordinaryBuild ? undefined : release.verifyBeforeWrite;
-  const lifecycle = new OrderLifecycleController(session, drafts, operations, owner => live.gatewayFor(owner), verifyRelease);
-  const save = new SaveController(
-    session, drafts, operations, owner => live.gatewayFor(owner), undefined, undefined, verifyRelease, lifecycle.isBlocking,
+  const recovery = __IMW_DRAFT_RECOVERY__ && (ordinaryBuild || matchesBuild)
+    ? new DraftRecoveryCoordinator(new IndexedDraftRecoveryStorage(), session, drafts, owner => live.gatewayFor(owner))
+    : undefined;
+  const lifecycle = new OrderLifecycleController(
+    session, drafts, operations, owner => live.gatewayFor(owner), verifyRelease, undefined, recovery,
   );
-  return { live, session, queryClient, drafts, operations, save, release, lifecycle };
+  const save = new SaveController(
+    session, drafts, operations, owner => live.gatewayFor(owner), undefined, undefined, verifyRelease, lifecycle.isBlocking, recovery,
+  );
+  return { live, session, queryClient, drafts, operations, save, release, lifecycle, recovery };
 }
 
 function SessionExpiry({ session, expiration }: { session: SessionCoordinator; expiration: string | null }) {
@@ -53,7 +62,7 @@ function SessionExpiry({ session, expiration }: { session: SessionCoordinator; e
 }
 
 export default function LiveApp() {
-  const [{ live, session, queryClient, drafts, operations, save, release, lifecycle }] = useState(createEnvironment);
+  const [{ live, session, queryClient, drafts, operations, save, release, lifecycle, recovery }] = useState(createEnvironment);
   const releaseWritable = useSyncExternalStore(release.subscribe, release.canWrite);
 
   useEffect(() => {
@@ -113,6 +122,7 @@ export default function LiveApp() {
   return (
     <QueryClientProvider client={queryClient}>
       <div className="imw-live">
+        {recovery && <RecoveryNotice recovery={recovery} session={session} />}
         <ReleaseNotice release={release} drafts={drafts} operations={operations} lifecycle={lifecycle} session={session} />
         <SessionBoundary
           session={session}
@@ -158,6 +168,7 @@ export default function LiveApp() {
                   operations={operations}
                   save={save}
                   lifecycle={lifecycle}
+                  recovery={recovery}
                   releaseWritesBlocked={!releaseWritable}
                   showCatalog
                 />

@@ -30,26 +30,27 @@ function hasKeys(value, names) {
   return isRecord(value) && Object.keys(value).length === names.length && names.every((name) => Object.hasOwn(value, name));
 }
 
-function releaseIdentity({ buildId, mode, basePath, apiContractVersion, clientCommit, backendTargetCommit }) {
+function releaseIdentity({ buildId, mode, basePath, apiContractVersion, clientCommit, backendTargetCommit, draftRecovery = false }) {
   if (typeof buildId !== 'string' || !digest.test(buildId) || typeof clientCommit !== 'string' || !commit.test(clientCommit) ||
       typeof backendTargetCommit !== 'string' || !commit.test(backendTargetCommit) || mode !== artifactMode ||
-      basePath !== artifactBasePath || apiContractVersion !== artifactContract) {
+      basePath !== artifactBasePath || apiContractVersion !== artifactContract || typeof draftRecovery !== 'boolean') {
     throw new Error('Invalid artifact release identity');
   }
-  return { buildId, mode, basePath, apiContractVersion, clientCommit, backendTargetCommit };
+  return { buildId, mode, basePath, apiContractVersion, clientCommit, backendTargetCommit, draftRecovery };
 }
 
 export function createReleaseMarker(identity) {
-  const { buildId, mode, basePath, apiContractVersion, clientCommit, backendTargetCommit } = releaseIdentity(identity);
-  return `<meta name="imw-release" content="${buildId}" data-mode="${mode}" data-base-path="${basePath}" data-api-contract="${apiContractVersion}" data-client-commit="${clientCommit}" data-backend-target="${backendTargetCommit}">`;
+  const { buildId, mode, basePath, apiContractVersion, clientCommit, backendTargetCommit, draftRecovery } = releaseIdentity(identity);
+  const recovery = Object.hasOwn(identity, 'draftRecovery') ? ` data-draft-recovery="${draftRecovery}"` : '';
+  return `<meta name="imw-release" content="${buildId}" data-mode="${mode}" data-base-path="${basePath}" data-api-contract="${apiContractVersion}" data-client-commit="${clientCommit}" data-backend-target="${backendTargetCommit}"${recovery}>`;
 }
 
 export function parseReleaseMarker(html) {
   const markers = html.match(/<meta\b[^>]*\bname\s*=\s*["']imw-release["'][^>]*>/gi) ?? [];
-  const match = /^<meta name="imw-release" content="([a-f0-9]{64})" data-mode="(live)" data-base-path="(\/im\/)" data-api-contract="(mobile-v1)" data-client-commit="([a-f0-9]{40})" data-backend-target="([a-f0-9]{40})">$/.exec(markers[0] ?? '');
+  const match = /^<meta name="imw-release" content="([a-f0-9]{64})" data-mode="(live)" data-base-path="(\/im\/)" data-api-contract="(mobile-v1)" data-client-commit="([a-f0-9]{40})" data-backend-target="([a-f0-9]{40})"(?: data-draft-recovery="(true|false)")?>$/.exec(markers[0] ?? '');
   if (markers.length !== 1 || !match) throw new Error('Invalid entry HTML release marker');
-  const [, buildId, mode, basePath, apiContractVersion, clientCommit, backendTargetCommit] = match;
-  return releaseIdentity({ buildId, mode, basePath, apiContractVersion, clientCommit, backendTargetCommit });
+  const [, buildId, mode, basePath, apiContractVersion, clientCommit, backendTargetCommit, recovery] = match;
+  return releaseIdentity({ buildId, mode, basePath, apiContractVersion, clientCommit, backendTargetCommit, draftRecovery: recovery === 'true' });
 }
 
 function decodeText(bytes, name) {
@@ -109,7 +110,8 @@ export function fileInventory(contents) {
 }
 
 function validateManifest(manifest, backendTargetCommit) {
-  if (!hasKeys(manifest, manifestFields) || manifest.schemaVersion !== 1 || manifest.dirty !== false ||
+  const keys = isRecord(manifest) && Object.hasOwn(manifest, 'draftRecovery') ? [...manifestFields, 'draftRecovery'] : manifestFields;
+  if (!hasKeys(manifest, keys) || manifest.schemaVersion !== 1 || manifest.dirty !== false ||
       typeof manifest.nodeVersion !== 'string' || !semver.test(manifest.nodeVersion) || !manifest.nodeVersion.startsWith('26.') ||
       typeof manifest.npmVersion !== 'string' || !semver.test(manifest.npmVersion) ||
       typeof manifest.lockSha256 !== 'string' || !digest.test(manifest.lockSha256) || !Array.isArray(manifest.files)) {

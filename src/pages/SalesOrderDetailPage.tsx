@@ -3,7 +3,9 @@ import { useQuery } from '@tanstack/react-query';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { salesOrdersPath } from '../app/navigation';
 import { canUseSalesDraft, readErrorMessage, salesOrderKey, useRouteServices } from '../app/route-services';
-import { OrderLifecycleControls } from '../features/sales/OrderLifecycleControls';
+import { RecoveryPanel } from '../features/recovery/RecoveryPanel';
+import { useRouteDraftRecovery } from '../features/recovery/use-route-draft-recovery';
+import { OrderLifecycleControls, useLifecycleWriteLock } from '../features/sales/OrderLifecycleControls';
 import { SalesDraftEditor } from '../features/sales/SalesDraftEditor';
 import type { OrderView } from '../shared/api/contracts';
 import { OrderState } from '../shared/ui/OrderState';
@@ -14,8 +16,13 @@ function orderIdValid(id: string) {
 }
 
 function ReadOnlyOrder({ order, explainUnsupported }: { order: OrderView; explainUnsupported: boolean }) {
-  const { messages } = useRouteServices();
+  const { context, lifecycle, messages } = useRouteServices();
   const document = order.document;
+  const recoveryRoute = useRouteDraftRecovery(`existing:${document.Id}`);
+  const lifecycleLocked = useLifecycleWriteLock(document.Id);
+  const marker = recoveryRoute.snapshot?.marker;
+  const handledRecovery = lifecycleLocked && marker?.kind === 'lifecycle'
+    && lifecycle?.get(context.UserId, document.Id)?.operationId === marker.operationId;
   return (
     <>
       <div className="imw-heading">
@@ -41,6 +48,8 @@ function ReadOnlyOrder({ order, explainUnsupported }: { order: OrderView; explai
           </li>
         ))}
       </ul>
+      <RecoveryPanel route={recoveryRoute} handledOperation={handledRecovery} />
+      <OrderLifecycleControls order={order} recoveryBlocked={recoveryRoute.blocked} />
     </>
   );
 }
@@ -86,12 +95,7 @@ export function SalesOrderDetailPage() {
               <IonButton fill="outline" onClick={() => void refresh()}>{messages.retryRead}</IonButton>
             </div>
           )}
-          {visibleOrder && (
-            <>
-              <ReadOnlyOrder order={visibleOrder} explainUnsupported={mayUpdate && !visibleOrder.supported} />
-              <OrderLifecycleControls order={visibleOrder} />
-            </>
-          )}
+          {visibleOrder && <ReadOnlyOrder order={visibleOrder} explainUnsupported={mayUpdate && !visibleOrder.supported} />}
         </main>
       </IonContent>
     </IonPage>

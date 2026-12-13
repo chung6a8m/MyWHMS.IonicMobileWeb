@@ -17,6 +17,8 @@ import type { DraftRecord } from './draft-store';
 import { EditorDecisionModal } from './EditorDecisionModal';
 import { OrderLifecycleControls, useLifecycleWriteLock } from './OrderLifecycleControls';
 import { useAccountDialog } from '../../shared/ui/use-account-dialog';
+import { RecoveryPanel } from '../recovery/RecoveryPanel';
+import { useRouteDraftRecovery } from '../recovery/use-route-draft-recovery';
 
 type Props = { draftKey: string; order?: OrderView; initiallySaved?: boolean };
 const maxLineId = 9223372036854775807n;
@@ -70,7 +72,7 @@ function fromOrder(ownerId: string, key: string, order: OrderView): DraftRecord 
 }
 
 export function SalesDraftEditor({ draftKey, order, initiallySaved }: Props) {
-  const { context, generation, messages, drafts, operations, save, releaseWritesBlocked } = useRouteServices();
+  const { context, generation, messages, drafts, operations, save, lifecycle, releaseWritesBlocked } = useRouteServices();
   const ownerId = context.UserId;
   const navigate = useNavigate();
   const client = useQueryClient();
@@ -78,6 +80,7 @@ export function SalesDraftEditor({ draftKey, order, initiallySaved }: Props) {
   const productsHeading = useId();
   const customerError = useId();
   const overlays = useAccountDialog<'customer' | 'product' | 'leave' | 'discard' | 'adopt'>();
+  const recoveryRoute = useRouteDraftRecovery(draftKey);
   const [initialDate] = useState(localDate);
   const [feedback, setFeedback] = useState(initiallySaved ? messages.saved : '');
   const [formErrors, setFormErrors] = useState<Record<string, string>>();
@@ -98,7 +101,11 @@ export function SalesDraftEditor({ draftKey, order, initiallySaved }: Props) {
   const unhydrated = canEdit && operation?.state === 'acknowledged' && !operation.hydrated;
   const conflict = canEdit && operation?.state === 'rejected' && operation.request.Id !== undefined
     && operation.code === 'SalesOrderRevisionConflict';
-  const locked = !canEdit || hasPending || unknown || unhydrated || conflict || lifecycleLocked;
+  const locked = !canEdit || hasPending || unknown || unhydrated || conflict || lifecycleLocked || recoveryRoute.blocked;
+  const marker = recoveryRoute.snapshot?.marker;
+  const handledRecovery = Boolean(marker && (marker.kind === 'draft'
+    ? operation?.operationId === marker.operationId
+    : lifecycleLocked && lifecycle?.get(ownerId, order?.document.Id ?? '')?.operationId === marker.operationId));
   const title = order ? messages.detail : messages.newDraft;
   const pendingRevision = operation?.request.Revision;
   const serverAdvanced = serverCopy && pendingRevision
@@ -179,8 +186,12 @@ export function SalesDraftEditor({ draftKey, order, initiallySaved }: Props) {
     else leave();
   }
 
-  function discard(shouldLeave: boolean) {
-    drafts.discardInput(ownerId, draftKey);
+  async function discard(shouldLeave: boolean) {
+    if (recoveryRoute.recovery) {
+      if (!await recoveryRoute.recovery.discard(ownerId, draftKey)) return;
+    } else {
+      drafts.discardInput(ownerId, draftKey);
+    }
     setFormErrors(undefined);
     setFeedback('');
     if (shouldLeave) leave();
@@ -190,7 +201,10 @@ export function SalesDraftEditor({ draftKey, order, initiallySaved }: Props) {
     const id = operations.get(ownerId, draftKey)?.ack?.Id;
     if (!id) return;
     void client.invalidateQueries({ queryKey: salesKey(context, generation) });
-    if (!order) finishNewDraft(drafts, ownerId, draftKey);
+    if (!order) {
+      if (recoveryRoute.recovery) recoveryRoute.recovery.retireHydratedCreate(ownerId, draftKey);
+      else finishNewDraft(drafts, ownerId, draftKey);
+    }
     if (window.location.pathname !== actionPath) return;
     if (order) setFeedback(messages.saved);
     else navigate(salesOrderPath(id), { replace: true, state: { saved: true } });
@@ -357,7 +371,8 @@ export function SalesDraftEditor({ draftKey, order, initiallySaved }: Props) {
               )}
             </section>
           )}
-          {order && <OrderLifecycleControls order={order} />}
+          <RecoveryPanel route={recoveryRoute} handledOperation={handledRecovery} />
+          {order && <OrderLifecycleControls order={order} recoveryBlocked={recoveryRoute.blocked} />}
           {canEdit && (
             <>
               {serverCopy && <h2 className="imw-section-heading">{messages.localInput}</h2>}
@@ -461,7 +476,7 @@ export function SalesDraftEditor({ draftKey, order, initiallySaved }: Props) {
         <IonFooter className="imw-footer">
           <IonToolbar>
             <div className="imw-footer-actions">
-              {current.dirty && (
+              {current.dirty && recoveryRoute.snapshot?.phase !== 'conflict' && (
                 <IonButton
                   color="danger"
                   disabled={hasPending}
@@ -495,7 +510,7 @@ export function SalesDraftEditor({ draftKey, order, initiallySaved }: Props) {
               return;
             }
             const shouldLeave = overlays.dialog === 'leave';
-            overlays.confirm(() => discard(shouldLeave));
+            overlays.confirm(() => { void discard(shouldLeave); });
           }}
         />
       )}
