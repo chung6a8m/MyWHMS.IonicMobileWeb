@@ -33,6 +33,8 @@ Một increment có thể đóng một phần gate bằng evidence có phạm vi
 
 [IMW-02 LOCAL VERIFIED](IMW-02.md) bổ sung các lệnh vòng đời, quyền kho, giữ và giải phóng reservation ở G05/G07/G10/G11.
 
+[IMW-03 LOCAL VERIFIED](IMW-03.md) bổ sung recovery opt-in ở G03/G07/G11/G12, gồm marker qua reload cho Draft và lệnh vòng đời.
+
 ## 2. Foundation, navigation và overlay
 
 | Case | Gate | Kỳ vọng và evidence tối thiểu |

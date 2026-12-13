@@ -99,7 +99,7 @@ ACK hợp lệ cho phép báo lệnh đã được nhận theo contract rồi Re
 
 ## 8. IMW-03 — IndexedDB opt-in, dữ liệu tổng hợp
 
-Phạm vi này đang PLANNED. Mặc định demo/live dùng bộ nhớ tab. Cờ đề xuất `VITE_IMW_DRAFT_RECOVERY=true` bật thử với dữ liệu tổng hợp và được ghi trong manifest. IndexedDB dùng database/schema riêng `imw.drafts.v1`; chưa có tự động import records của MobileWeb.
+IMW-03 đã được kiểm chứng trên laptop. Mặc định demo/live dùng bộ nhớ tab. Cờ `VITE_IMW_DRAFT_RECOVERY=true` chỉ bật trong live với dữ liệu tổng hợp. Trial artifact ghi trạng thái cờ trong manifest và entry HTML. IndexedDB `imw.drafts.v1` có namespace riêng. [IMW-03 receipt](../acceptance/IMW-03.md).
 
 Thiết kế yêu cầu:
 
