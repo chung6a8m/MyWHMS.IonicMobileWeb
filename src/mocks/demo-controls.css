@@ -1,0 +1,61 @@
+.imw-demo-chrome {
+  background: #fff1d6;
+  border-block-end: 1px solid #e6d3a8;
+  color: #513915;
+  flex: 0 0 auto;
+  padding-block-start: env(safe-area-inset-top, 0px);
+  position: relative;
+  z-index: 12;
+}
+
+.imw-demo-banner {
+  font-size: 0.83rem;
+  font-weight: 650;
+  margin: 0;
+  padding: 0.45rem 1rem 0.1rem;
+  text-align: center;
+}
+
+.imw-demo-controls {
+  margin-inline: auto;
+  max-inline-size: 49rem;
+  padding-inline: 1rem;
+}
+
+.imw-demo-controls summary {
+  cursor: pointer;
+  font-size: 0.82rem;
+  line-height: 1.3;
+  margin-inline: auto;
+  min-block-size: 44px;
+  padding-block: 0.6rem;
+  width: max-content;
+}
+
+.imw-demo-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  padding-block: 0 0.55rem;
+}
+
+.imw-demo-field {
+  display: flex;
+  flex: 1 1 12rem;
+  flex-direction: column;
+  font-size: 0.9rem;
+  gap: 0.2rem;
+  min-inline-size: 0;
+}
+
+.imw-demo-fields button,
+.imw-demo-fields select {
+  background: #fff;
+  border: 1px solid #ba9a62;
+  border-radius: 0.45rem;
+  color: inherit;
+  font: inherit;
+  min-block-size: 44px;
+  padding: 0.35rem;
+  width: 100%;
+}

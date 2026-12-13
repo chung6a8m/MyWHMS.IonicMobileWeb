@@ -1,0 +1,30 @@
+html[data-imw-masked] .imw-account,
+html[data-imw-masked] ion-modal,
+html[data-imw-masked] ion-alert,
+html[data-imw-masked] ion-popover,
+html[data-imw-masked] ion-action-sheet,
+html[data-imw-masked] ion-toast,
+[data-imw-retired] {
+  display: none !important;
+  pointer-events: none !important;
+}
+
+.imw-account {
+  position: relative;
+  min-height: 0;
+  flex: 1;
+}
+
+.imw-demo {
+  display: flex;
+  flex-direction: column;
+  block-size: 100%;
+}
+
+.imw-session-status {
+  display: grid;
+  place-content: center;
+  flex: 1;
+  text-align: center;
+  padding: 1rem;
+}

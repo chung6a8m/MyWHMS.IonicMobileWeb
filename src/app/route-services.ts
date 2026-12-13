@@ -1,0 +1,33 @@
+import { createContext, useContext } from 'react';
+import type { DraftStore } from '../features/sales/draft-store';
+import type { OperationRegistry } from '../features/sales/operation-registry';
+import type { SaveController } from '../features/sales/save-controller';
+import type { MobileBootstrapV1 } from '../shared/api/contracts';
+import type { SalesGateway } from '../shared/api/gateway';
+import type { Messages } from '../shared/i18n/messages';
+
+export type RouteServices = {
+  context: MobileBootstrapV1;
+  generation: number;
+  gateway: SalesGateway;
+  drafts: DraftStore;
+  operations: OperationRegistry;
+  save: SaveController;
+  messages: Messages;
+};
+
+export const RouteServicesContext = createContext<RouteServices | undefined>(undefined);
+
+export function useRouteServices() {
+  const services = useContext(RouteServicesContext);
+  if (!services) throw new Error('Route services are unavailable.');
+  return services;
+}
+
+export function salesKey(context: MobileBootstrapV1, generation: number) {
+  return ['sales', context.ApiContractVersion, context.UserId, generation] as const;
+}
+
+export function canUseSalesDraft(context: MobileBootstrapV1) {
+  return context.Capabilities.CanReadSalesDrafts && context.Permissions.includes('MasterData:Read');
+}

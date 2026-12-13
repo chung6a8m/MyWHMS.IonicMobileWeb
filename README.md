@@ -4,7 +4,14 @@ Client mobile web độc lập của [MyWHMS](https://github.com/chung6a8m/MyWHM
 
 ## Trạng thái hiện tại
 
-**IMW-00 — bộ tài liệu triển khai, ngày 2026-12-14 (Asia/Bangkok).** Repo chưa có ứng dụng, `package.json`, lockfile, workflow CI hoặc launcher trial. Các lệnh frontend trong tài liệu là hợp đồng cần hiện thực ở increment được chỉ định; chưa thể chạy `npm ci`/`npm run dev` ngay từ commit tài liệu này. Runtime, laptop và thiết bị thật của client Ionic đều **NOT_VERIFIED**.
+**IMW-01A** cung cấp ứng dụng mẫu Ionic, lockfile và workflow frontend. Dùng Node **26.15.0** và npm **11.21.3** để chạy trên laptop:
+
+```powershell
+npm ci
+npm run dev:demo
+```
+
+Mở [http://127.0.0.1:5174/im/](http://127.0.0.1:5174/im/). Chế độ demo dùng dữ liệu tổng hợp trong bộ nhớ. `npm run dev` mở shell live ở trạng thái chưa kết nối backend.
 
 Đã kế thừa và biên soạn lại bộ hồ sơ từ [MyWHMS.MobileWeb tại `d88e96b6`](https://github.com/chung6a8m/MyWHMS.MobileWeb/tree/d88e96b61aad551fbcf353a8b5f77e2e91f085bc), bắt đầu từ [DEPLOYMENT.md](https://github.com/chung6a8m/MyWHMS.MobileWeb/blob/d88e96b61aad551fbcf353a8b5f77e2e91f085bc/docs/engineering/DEPLOYMENT.md). Kết quả nghiệm thu của client cũ là tài liệu tham khảo, không phải bằng chứng runtime của client mới.
 
@@ -13,7 +20,7 @@ Client mobile web độc lập của [MyWHMS](https://github.com/chung6a8m/MyWHM
 | Hạng mục | Quy định trong repo này |
 |---|---|
 | UI và routing | Ionic React qua `@ionic/react`, `@ionic/react-router`; React Router. Loại bỏ Ant Design Mobile và TanStack Router khỏi stack mới. |
-| Node frontend | **26.15.0 LTS**, npm **11.21.3** là bộ ứng viên pin ban đầu; qualification Windows/CI ở IMW-01A. `.node-version` ghi phiên bản Node dự kiến. |
+| Node frontend | **26.15.0 LTS**, npm **11.21.3**. `.node-version` và `package.json` ghi pin dùng khi chạy `npm ci`. |
 | Backend hiện tại | MyWHMS `main` **`03f70f882282daaafd5065207a0a6017d27d3df5`**, hợp đồng **`mobile-v1`** đã có. |
 | Publish backend trên laptop | Ưu tiên script **`-BuildProfile LaptopWinX64`**: Release, `win-x64`, `SelfContained=false`. CI backend tiếp tục **Default**. |
 | Node backend | Giữ **24.23.0 / npm 11.21.3** theo baseline backend; dùng terminal/toolchain riêng hoặc `Initialize-Dev.ps1 -NodeDirectory`. |
@@ -30,4 +37,4 @@ Chi tiết phiên bản và nguồn: [Dependencies](docs/engineering/DEPENDENCIE
 4. [Dev trên laptop](docs/engineering/DEVELOPMENT_WORKFLOW.md), [Caddy và phát hành](docs/engineering/DEPLOYMENT.md), [kiểm chứng/CI](docs/engineering/TESTING_CI_POLICY.md).
 5. [Roadmap](docs/roadmap/ROADMAP.md), [ma trận nghiệm thu](docs/acceptance/ACCEPTANCE_MATRIX.md), [kế hoạch IMW-01A](docs/superpowers/plans/2026-12-14-ionic-foundation.md).
 
-[Hồ sơ IMW-00](docs/acceptance/IMW-00.md) ghi kiểm tra tài liệu và giới hạn. [Bản đồ kế thừa](docs/engineering/INHERITANCE_MAP.md) giúp xác định nội dung giữ lại, thay thế và phải kiểm chứng lại.
+[Hồ sơ IMW-00](docs/acceptance/IMW-00.md) ghi kiểm tra tài liệu. [Hồ sơ IMW-01A LOCAL VERIFIED](docs/acceptance/IMW-01A.md) ghi các ca fixture trên laptop. [Bản đồ kế thừa](docs/engineering/INHERITANCE_MAP.md) giúp xác định nội dung giữ lại, thay thế và phải kiểm chứng lại.

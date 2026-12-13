@@ -11,6 +11,8 @@ Ghi nhận **2026-12-14 (Asia/Bangkok)**. Owner: Phạm Chung. Nguồn quyết �
 | OWN-IMW-03 | Dùng **Node 26** tương thích laptop | Khóa một bản 26.x cụ thể và qualification trên Windows; không tự đổi yêu cầu sang Node 24 vì backend đang dùng 24. |
 | OWN-IMW-04 | Nâng backend baseline đến hiện tại; ưu tiên **LaptopWinX64** | Chọn main tại thời điểm khảo sát, ghi full SHA; dùng script BuildProfile cho laptop Release, CI backend giữ Default. |
 | OWN-IMW-05 | Khởi tạo bộ tài liệu đầy đủ và commit vào repo chính | Cho phép commit hồ sơ nền tảng hiện tại; chưa phải lệnh triển khai ứng dụng, nghiệm thu runtime hoặc phát hành production. |
+| OWN-IMW-06 | Triển khai tuần tự IMW-01A đến IMW-04 trên checkout hiện tại, được dùng sub-agents | Mỗi increment có receipt LOCAL VERIFIED, một PR và merge sau khi kiểm chứng trên laptop. Owner chấp nhận kết quả laptop và cho phép merge khi hosted CI còn đang chạy. |
+| OWN-IMW-07 | Giới hạn IMW-04 ở laptop | Dùng dữ liệu tổng hợp trong pilot laptop. Ghi riêng Android Chrome và iOS Safari trên thiết bị thật là NOT_VERIFIED. |
 
 Tên link người dùng hiển thị là “DEVELOPMENT”, URL thực tế trỏ tới `docs/engineering/DEPLOYMENT.md`. Hồ sơ kế thừa cả Deployment, Development Workflow và tài liệu liên quan tại cùng [source SHA](https://github.com/chung6a8m/MyWHMS.MobileWeb/tree/d88e96b61aad551fbcf353a8b5f77e2e91f085bc).
 
@@ -42,7 +44,7 @@ Nguồn MobileWeb đã có MW-01A..MW-03 được nghiệm thu ở repo đó. Re
 | Phạm vi | Điều kiện trước khi làm / phát hành |
 |---|---|
 | Confirm/Cancel/Close (IMW-02) | Giao việc increment cụ thể; giữ luật và quyền hiện hữu, thêm ca lost ACK/reservation. |
-| IndexedDB recovery (IMW-03) | Xác nhận phạm vi và retention; đề xuất kế thừa trial tổng hợp opt-in 24 giờ, chưa là chính sách cho dữ liệu thật. |
+| IndexedDB recovery (IMW-03) | Chỉ thị triển khai roadmap bao gồm trial tổng hợp opt-in với expiry 24 giờ. Chính sách retention cho dữ liệu thật cần quyết định riêng. |
 | Sales thật, dữ liệu người dùng thật | Chốt role và phạm vi khách hàng/đơn theo nhân viên; quyền kho chung hiện tại không chứng minh Sales-only. |
 | PWA, đồng bộ offline, native/Capacitor, camera, barcode, GPS, push | Yêu cầu và qualification riêng; chọn Ionic không tự mở phạm vi native. |
 | LAN/device, domain, VPS, DNS, production rollout | Chọn thiết bị, trust CA/HTTPS, cấu hình đích, người vận hành và lệnh triển khai cụ thể. |
