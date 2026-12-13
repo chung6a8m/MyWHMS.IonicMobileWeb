@@ -1,6 +1,6 @@
 # Triển khai độc lập qua Caddy cùng origin
 
-Kế thừa [DEPLOYMENT của MobileWeb tại d88e96b6][source-deployment], biên soạn lại cho Ionic ngày **2026-12-14**. **IMW-00 chỉ có tài liệu:** chưa có Caddyfile/launcher/artifact trong repo mới, chưa chạy config hoặc kiểm chứng laptop. Cấu hình/lệnh ở đây là đặc tả cho IMW-01B và IMW-01D.
+Kế thừa [DEPLOYMENT của MobileWeb tại d88e96b6][source-deployment], biên soạn lại cho Ionic ngày **2026-12-14**. IMW-01B đã kiểm chứng Caddy dev HTTP/HTTPS loopback. Phần artifact và rollback thuộc IMW-01D. [IMW-01B receipt](../acceptance/IMW-01B.md).
 
 ## 1. Topology và đường dẫn
 
@@ -19,18 +19,20 @@ Vite `base: '/im/'`, IonReactRouter `basename='/im'`; definitions dùng `/sales/
 
 Static shell có thể tải trước login, nhưng dữ liệu chỉ hiện sau bootstrap/account binding. Artifact không chứa cookie, secret hoặc dữ liệu doanh nghiệp. Chọn Ionic không tự bật service worker/PWA.
 
-## 2. Caddy dev cần tạo ở IMW-01B
+## 2. Caddy dev từ IMW-01B
 
-Mặc định Vite Ionic `127.0.0.1:5174`, `strictPort=true`. Backend lấy cổng thực tế từ workspace, ví dụ 5000; Caddy mặc định `http://127.0.0.1:8080`. Đây là mẫu **standalone Ionic** để hiện thực thành `Caddyfile.dev` và validate, chưa phải file đã chạy:
+Mặc định Vite Ionic `127.0.0.1:5174`, `strictPort=true`. Backend lấy cổng thực tế từ workspace, ví dụ 5000. Caddy dev standalone mặc định `http://127.0.0.1:8081`. [Caddyfile.dev](../../Caddyfile.dev) là cấu hình đã kiểm chứng.
 
 ```caddyfile
 {
     admin off
+    persist_config off
     auto_https disable_redirects
+    local_certs
     skip_install_trust
 }
 
-{$IMW_DEV_ORIGIN:http://127.0.0.1:8080} {
+{$IMW_DEV_ORIGIN:http://127.0.0.1:8081} {
     bind 127.0.0.1
 
     @ionic path /im /im/*
@@ -44,9 +46,9 @@ Mặc định Vite Ionic `127.0.0.1:5174`, `strictPort=true`. Backend lấy cổ
 }
 ```
 
-Bản standalone không tự phục vụ `/m/`. Nếu Caddy hiện hữu đã ghép MobileWeb, thêm nhánh `/im`/`/im/*` vào cấu hình đó và giữ nhánh `/m`/`/m/*` cùng các rules khác; validate và chạy regression hai base path. Không khởi động process Caddy thứ hai trên cùng 8080. Nếu trial độc lập cần cổng khác, chọn8081 và ghi origin đó trong receipt.
+Bản standalone chuyển `/m/` về backend như các URL ngoài Ionic. Khi ghép hai SPA trên cùng host, giữ rule `/m`/`/m/*` của MobileWeb, validate và chạy regression hai base path. Chọn cổng loopback riêng cho mỗi profile đang hoạt động và ghi origin trong receipt.
 
-Sau khi file và scripts được tạo:
+Để chạy dev bằng Node đã pin và Caddy từ một terminal riêng:
 
 ```powershell
 # Frontend terminal uses Node 26.15.0 / npm 11.21.3.
@@ -57,7 +59,7 @@ caddy validate --config Caddyfile.dev --adapter caddyfile
 caddy run --config Caddyfile.dev --adapter caddyfile
 ```
 
-Mở `http://127.0.0.1:8080/im/`, không vào cổng 5174 để chứng minh cùng origin. Caddy proxy WebSocket HMR tới Vite; Vite không tự nhảy cổng vì strictPort. Kiểm tra login assets, redirects, deep links, errors và HMR trên public origin. Không bật `allowedHosts: true` hoặc `cors: true` để che lỗi routing. [Vite server][vite-server] · [Caddy reverse_proxy][reverse-proxy].
+Mở `http://127.0.0.1:8081/im/` để kiểm tra cùng origin. Caddy proxy WebSocket HMR tới Vite và `strictPort` giữ cổng dev đã chọn. Kiểm tra login assets, redirects, deep links, errors và HMR trên public origin. [Vite server][vite-server] · [Caddy reverse_proxy][reverse-proxy].
 
 ## 3. Backend và LaptopWinX64
 
@@ -75,10 +77,12 @@ Backend baseline dùng `.AspNetAuth`, CSRF cookie `CSRF-TOKEN`, POST header `X-C
 
 **Không có một lệnh env đơn giản đã qualification cho trial HTTPS.** `Get-TrialEnvironment` xóa `UseForwardedHeaders` và `ASPNETCORE_*` kế thừa trước khi start backend. Vì thế set biến rồi gọi Start-Dev không chứng minh forwarded HTTPS. Ở IMW-01B phải tạo launch/config được kiểm soát theo harness nguồn hoặc direct host được review, dùng publication bất biến, ghi config/arguments/provenance và kiểm chứng thực tế. Không chỉnh trực tiếp release có manifest. [DevRuntime][backend-runtime] · [Source live harness](https://github.com/chung6a8m/MyWHMS.MobileWeb/blob/d88e96b61aad551fbcf353a8b5f77e2e91f085bc/tests/integration/mw-01b/README.md).
 
+Profile đã chạy ở IMW-01B dùng [Start-ImwProxyBackend.ps1](../../scripts/Start-ImwProxyBackend.ps1) với workspace LocalDB tổng hợp có tiền tố `IMW_`. Launcher đối chiếu publication và bật forwarded headers cho host trực tiếp. Cấu hình Caddy thử dùng XDG data/config riêng và tắt tự lưu. [Lệnh và ca kiểm chứng](../../tests/integration/imw-01b/README.md).
+
 | Profile | Có thể chứng minh sau khi chạy | Chưa tự chứng minh |
 |---|---|---|
-| HTTP loopback 8080 | Login/API/session/form, cùng origin | Secure cookie, HTTPS, CA thiết bị |
-| HTTPS loopback 8443 | TLS qua Caddy, forwarded scheme, cookie Secure, trust browser được cấu hình | Điện thoại/LAN hoặc public host |
+| HTTP loopback 8081 | Login/API/session/form, cùng origin | Secure cookie, HTTPS, CA thiết bị |
+| HTTPS loopback 8444 | TLS qua Caddy, forwarded scheme, cookie Secure, trust browser được cấu hình | Điện thoại/LAN hoặc public host |
 | LAN HTTPS | Truy cập từ thiết bị và trust CA thực tế | Production role/data/host nếu chưa cùng môi trường |
 
 Caddy `skip_install_trust` tránh tự cài CA. CA trust là bước được quản lý ở máy/browser/device thử; không gọi `ignoreHTTPSErrors` là bằng chứng tin cậy certificate. Giữ một hostname trong mỗi profile; không trộn localhost/127.0.0.1/LAN giữa login và API. Điện thoại coi localhost là chính nó; profile device phải dùng tên/IP laptop truy cập được, bind/firewall/TLS theo phạm vi đã giao.
