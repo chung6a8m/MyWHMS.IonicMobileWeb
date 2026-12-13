@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react';
+import type { DraftRecoveryCoordinator } from '../features/recovery/draft-recovery';
 import type { DraftStore } from '../features/sales/draft-store';
 import type { OperationRegistry } from '../features/sales/operation-registry';
 import type { OrderLifecycleController } from '../features/sales/order-lifecycle';
@@ -15,6 +16,7 @@ export type RouteServices = {
   operations: OperationRegistry;
   save: SaveController;
   lifecycle?: OrderLifecycleController;
+  recovery?: DraftRecoveryCoordinator;
   allowWrites: boolean;
   releaseWritesBlocked: boolean;
   showCatalog: boolean;

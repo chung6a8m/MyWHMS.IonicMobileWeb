@@ -68,6 +68,19 @@ test('rejects a wrong backend target, dirty source or extra manifest properties'
   await expect(validateArtifact(extra.root)).rejects.toThrow('Invalid artifact manifest');
 });
 
+test('requires opted-in recovery to agree between manifest and entry marker while preserving the legacy off default', async () => {
+  const legacy = await fixture();
+  const prior = await validateArtifact(legacy.root);
+  expect(parseReleaseMarker(prior.contents.get('index.html').toString('utf8')).draftRecovery).toBe(false);
+
+  const enabledMarker = createReleaseMarker({ ...identity, draftRecovery: true });
+  const createEnabled = (manifest) => ({ ...manifest, draftRecovery: true });
+  const consistent = await fixture({ html: entryHtml().replace(marker, enabledMarker), changeManifest: createEnabled });
+  await expect(validateArtifact(consistent.root)).resolves.toMatchObject({ manifest: { draftRecovery: true } });
+  const unmarked = await fixture({ changeManifest: createEnabled });
+  await expect(validateArtifact(unmarked.root)).rejects.toThrow('Entry HTML does not match artifact identity');
+});
+
 test('rejects both missing/extra inventory and files changed at the original size', async () => {
   const missing = await fixture({ changeManifest: (manifest) => ({ ...manifest, files: manifest.files.slice(1) }) });
   await expect(validateArtifact(missing.root)).rejects.toThrow('inventory differs');

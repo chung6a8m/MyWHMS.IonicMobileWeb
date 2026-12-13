@@ -130,6 +130,10 @@ button:focus-visible {
   margin-block: 0.85rem;
 }
 
+.imw-recovery-panel {
+  margin-block: 0.85rem;
+}
+
 .imw-lifecycle p {
   margin-block: 0.5rem;
 }

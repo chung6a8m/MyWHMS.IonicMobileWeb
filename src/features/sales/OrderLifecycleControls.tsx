@@ -44,12 +44,16 @@ export function useLifecycleWriteLock(orderId: string | undefined) {
     Boolean(orderId && lifecycle?.isBlocking(context.UserId, orderId)));
 }
 
-export function OrderLifecycleControls({ order }: { order: OrderView }) {
+export function OrderLifecycleControls({ order, recoveryBlocked = false }: { order: OrderView; recoveryBlocked?: boolean }) {
   const { lifecycle } = useRouteServices();
-  return lifecycle ? <LiveLifecycleControls order={order} lifecycle={lifecycle} /> : null;
+  return lifecycle ? <LiveLifecycleControls order={order} lifecycle={lifecycle} recoveryBlocked={recoveryBlocked} /> : null;
 }
 
-function LiveLifecycleControls({ order, lifecycle }: { order: OrderView; lifecycle: OrderLifecycleController }) {
+function LiveLifecycleControls({ order, lifecycle, recoveryBlocked }: {
+  order: OrderView;
+  lifecycle: OrderLifecycleController;
+  recoveryBlocked: boolean;
+}) {
   const { context, generation, messages, drafts, operations, allowWrites, releaseWritesBlocked } = useRouteServices();
   const owner = context.UserId;
   const { Id: id, State: state } = order.document;
@@ -71,7 +75,7 @@ function LiveLifecycleControls({ order, lifecycle }: { order: OrderView; lifecyc
     : [];
   const needsCheck = record?.phase === 'unknown' || record?.phase === 'awaiting-retrieve'
     || (record?.phase === 'rejected' && needsCurrentOrder(record.code)) || (Boolean(allowed.length) && order.hasOpenDeliveries);
-  const locked = releaseWritesBlocked || dirty || blockedBySave || reading || lifecycle.isBlocking(owner, id)
+  const locked = releaseWritesBlocked || recoveryBlocked || dirty || blockedBySave || reading || lifecycle.isBlocking(owner, id)
     || (record?.phase === 'rejected' && needsCurrentOrder(record.code));
 
   function showCurrent(next: OrderView) {

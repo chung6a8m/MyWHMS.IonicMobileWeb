@@ -2,6 +2,7 @@ import type { OrderView, SalesDocumentResponse, SalesOrderAction, SalesOrderActi
 import { GatewayError, type SalesGateway } from '../../shared/api/gateway';
 import { canTransitionSalesOrder, salesOrderActionTarget } from '../../shared/api/order-actions';
 import { isSalesDocumentResponse } from '../../shared/api/validation';
+import type { DraftRecoveryCoordinator } from '../recovery/draft-recovery';
 import type { ContextToken, SessionCoordinator, SessionSnapshot } from '../session/session-coordinator';
 import type { DraftStore } from './draft-store';
 import type { OperationRegistry } from './operation-registry';
@@ -44,7 +45,16 @@ export class OrderLifecycleController {
     private readonly gatewayFor: (ownerId: string) => SalesGateway,
     private readonly verifyRelease?: () => Promise<boolean>,
     private readonly online: () => boolean = () => navigator.onLine,
-  ) {}
+    private readonly recovery?: DraftRecoveryCoordinator,
+  ) {
+    recovery?.observeReconciled((ownerId, _key, marker) => {
+      if (marker.kind !== 'lifecycle' || !marker.documentId) return;
+      const previous = this.get(ownerId, marker.documentId);
+      if (previous?.operationId === marker.operationId && previous.phase !== 'pending') {
+        this.set(ownerId, marker.documentId, { ...previous, phase: 'reconciled', code: undefined });
+      }
+    });
+  }
 
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
@@ -141,17 +151,35 @@ export class OrderLifecycleController {
     }
     if (action !== 'Confirm' && current.hasOpenDeliveries) return reject('SalesOrderPendingDeliveries');
 
+    const key = `existing:${Id}`;
+    if (this.recovery) {
+      const persisted = await this.recovery.prepare(ownerId, key, {
+        operationId: record.operationId, kind: 'lifecycle', action, documentId: Id, revision: Revision,
+        sourceWarehouseId: WarehouseId, targetWarehouseId: WarehouseId,
+      });
+      if (!persisted) return reject('StorageUnavailable');
+      if (!this.session.isCurrent(token) || !this.online() || this.draftBlocks(ownerId, Id)) {
+        await this.recovery.finish(ownerId, key, record.operationId, false);
+        return reject('ContextChanged');
+      }
+    }
     const request = { Id, Revision };
     let ack: SalesDocumentResponse;
     try {
       ack = await gateway.transitionOrder(action, request);
       if (!boundAck(action, request, ack)) throw new GatewayError('OutcomeUnknown');
     } catch (error) {
-      if (error instanceof GatewayError && error.knownRejection) return reject(error.code);
+      if (error instanceof GatewayError && error.knownRejection) {
+        const result = reject(error.code);
+        await this.recovery?.finish(ownerId, key, record.operationId, false);
+        return this.session.isCurrent(token) ? result : { status: 'stale', code: 'ContextChanged' };
+      }
       settle('unknown', 'OutcomeUnknown');
+      this.recovery?.markUnknown(ownerId, key, record.operationId);
       return this.session.isCurrent(token) ? { status: 'unknown', code: 'OutcomeUnknown' } : { status: 'stale', code: 'ContextChanged' };
     }
     settle('awaiting-retrieve', 'Acknowledged', ack);
+    await this.recovery?.finish(ownerId, key, record.operationId, false, true);
     if (!this.session.isCurrent(token)) return { status: 'stale', code: 'ContextChanged' };
     return this.readAfterAction(ownerId, Id, token, true);
   }
@@ -191,6 +219,10 @@ export class OrderLifecycleController {
     }
     if (entry?.code === 'SalesOrderPendingDeliveries' && current.hasOpenDeliveries) {
       return { status: 'rejected', code: 'SalesOrderPendingDeliveries' };
+    }
+    if (entry?.phase === 'unknown' && this.recovery) {
+      await this.recovery.finish(ownerId, `existing:${orderId}`, entry.operationId, false);
+      if (!this.session.isCurrent(token) || this.get(ownerId, orderId) !== entry) return { status: 'stale', code: 'ContextChanged' };
     }
     const status = acknowledged ? 'applied' : 'reconciled';
     if (entry) this.set(ownerId, orderId, { ...entry, phase: status, code: undefined });

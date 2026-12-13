@@ -40,14 +40,14 @@ function mobileNavigation(): Plugin {
   };
 }
 
-function clientManifest(mode: 'demo' | 'live'): Plugin {
+function clientManifest(mode: 'demo' | 'live', draftRecovery: boolean): Plugin {
   return {
     name: 'imw-client-manifest',
     generateBundle() {
       this.emitFile({
         type: 'asset',
         fileName: 'imw-manifest.json',
-        source: JSON.stringify({ schemaVersion: 1, mode, basePath: mobileBase }, null, 2) + '\n',
+        source: JSON.stringify({ schemaVersion: 1, mode, basePath: mobileBase, draftRecovery }, null, 2) + '\n',
       });
     },
   };
@@ -55,6 +55,7 @@ function clientManifest(mode: 'demo' | 'live'): Plugin {
 
 export default defineConfig(async ({ mode, command }): Promise<UserConfig> => {
   const runtime = resolveRuntimeMode(mode);
+  const draftRecovery = runtime === 'live' && process.env.VITE_IMW_DRAFT_RECOVERY === 'true';
   const browserFixtures = process.env.IMW_BROWSER_FIXTURES === '1';
   if (browserFixtures && (command !== 'serve' || runtime !== 'demo')) {
     throw new Error('Browser fixtures require the demo dev server');
@@ -70,13 +71,14 @@ export default defineConfig(async ({ mode, command }): Promise<UserConfig> => {
       host: '127.0.0.1',
       port: 5174,
       strictPort: true,
-      watch: { ignored: ['**/.local/**'] },
+      watch: { ignored: ['**/.local/**', '**/dist/**', '**/dist-demo/**'] },
       ...(browserFixtures && { hmr: false }),
     },
     define: {
       __IMW_BROWSER_FIXTURES__: browserFixtures,
       __IMW_TRIAL_BUILD_ID__: JSON.stringify(''),
+      __IMW_DRAFT_RECOVERY__: draftRecovery,
     },
-    plugins: [react(), mobileNavigation(), clientManifest(runtime), fixturePlugin],
+    plugins: [react(), mobileNavigation(), clientManifest(runtime, draftRecovery), fixturePlugin],
   };
 });

@@ -19,6 +19,7 @@
     "test:integration": "node tests/integration/imw-01b/live.mjs",
     "test:integration:draft": "node tests/integration/imw-01c/drafts.mjs",
     "test:integration:lifecycle": "node tests/integration/imw-02/lifecycle.mjs",
+    "test:integration:draft-recovery": "node tests/integration/imw-03/recovery.mjs",
     "build": "vite build --mode live",
     "build:trial": "node scripts/build-trial.mjs",
     "build:demo": "vite build --mode demo",

@@ -53,7 +53,7 @@ async function toolingIdentity() {
   return { nodeVersion, npmVersion, lockSha256: sha256(await readFile(join(repo, 'package-lock.json'))) };
 }
 
-async function buildLive(stage, buildId) {
+async function buildLive(stage, { buildId, draftRecovery }) {
   for (const key of Object.keys(process.env)) {
     if (/^VITE_/i.test(key)) delete process.env[key];
   }
@@ -66,7 +66,7 @@ async function buildLive(stage, buildId) {
     envDir: false,
     envPrefix: [],
     publicDir: false,
-    define: { __IMW_TRIAL_BUILD_ID__: JSON.stringify(buildId) },
+    define: { __IMW_TRIAL_BUILD_ID__: JSON.stringify(buildId), __IMW_DRAFT_RECOVERY__: draftRecovery },
     build: { outDir: stage, emptyOutDir: false, sourcemap: false },
   });
 }
@@ -122,11 +122,12 @@ async function buildTrial([directory = 'dist', clientCommit = sourceHead(), ...e
     mode: artifactMode,
     basePath: artifactBasePath,
     apiContractVersion: artifactContract,
+    draftRecovery: process.env.VITE_IMW_DRAFT_RECOVERY === 'true',
     ...tools,
     backendTargetCommit: backendBaselineCommit,
   };
   try {
-    await buildLive(stage, identity.buildId);
+    await buildLive(stage, identity);
     const index = join(stage, 'index.html');
     const html = await readFile(index, 'utf8');
     if (!html.includes('</head>')) throw new Error('Vite did not emit an HTML entry head');

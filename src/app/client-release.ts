@@ -1,16 +1,17 @@
-export type ClientRelease = { buildId: string; backendTarget: string; clientCommit: string };
+export type ClientRelease = { buildId: string; backendTarget: string; clientCommit: string; draftRecovery: boolean };
 export type ReleaseStatus = 'untracked' | 'checking' | 'current' | 'update' | 'incompatible' | 'unavailable';
 
 export function readClientRelease(document: Document): ClientRelease | 'untracked' | 'invalid' {
   const markers = document.querySelectorAll<HTMLMetaElement>('head meta[name="imw-release"]');
   const marker = markers[0];
   if (!marker) return 'untracked';
-  const { mode, basePath, apiContract, clientCommit, backendTarget } = marker.dataset;
+  const { mode, basePath, apiContract, clientCommit, backendTarget, draftRecovery = 'false' } = marker.dataset;
   if (markers.length !== 1 || !/^[a-f0-9]{64}$/.test(marker.content)
     || mode !== 'live' || basePath !== '/im/' || apiContract !== 'mobile-v1'
     || !clientCommit || !/^[a-f0-9]{40}$/.test(clientCommit)
-    || !backendTarget || !/^[a-f0-9]{40}$/.test(backendTarget)) return 'invalid';
-  return { buildId: marker.content, backendTarget, clientCommit };
+    || !backendTarget || !/^[a-f0-9]{40}$/.test(backendTarget)
+    || (draftRecovery !== 'true' && draftRecovery !== 'false')) return 'invalid';
+  return { buildId: marker.content, backendTarget, clientCommit, draftRecovery: draftRecovery === 'true' };
 }
 
 export class ClientReleaseMonitor {
@@ -59,7 +60,7 @@ export class ClientReleaseMonitor {
         return false;
       }
       const active = readClientRelease(new DOMParser().parseFromString(await response.text(), 'text/html'));
-      if (typeof active === 'string' || active.backendTarget !== running.backendTarget
+      if (typeof active === 'string' || active.backendTarget !== running.backendTarget || active.draftRecovery !== running.draftRecovery
         || (active.buildId === running.buildId && active.clientCommit !== running.clientCommit)) {
         this.publish('incompatible');
         return false;
