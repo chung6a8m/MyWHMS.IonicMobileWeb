@@ -19,6 +19,8 @@ IMW-01D cung cấp `npm run build:trial` và `npm run trial` cho phát hành tĩ
 
 Recovery sau reload mặc định tắt. Khi chạy trial với dữ liệu tổng hợp, bật `VITE_IMW_DRAFT_RECOVERY=true` để thử recovery IndexedDB 24 giờ. [Phạm vi IMW-03 LOCAL VERIFIED](docs/acceptance/IMW-03.md).
 
+Pilot IMW-04 trên laptop kiểm chứng Caddy tĩnh HTTP/HTTPS và rollback giữa hai release. Android Chrome và iOS Safari trên thiết bị thật giữ `NOT_VERIFIED`. [Hồ sơ pilot](docs/acceptance/IMW-04.md) · [Cách chạy lại](tests/integration/imw-04/README.md).
+
 Đã kế thừa và biên soạn lại bộ hồ sơ từ [MyWHMS.MobileWeb tại `d88e96b6`](https://github.com/chung6a8m/MyWHMS.MobileWeb/tree/d88e96b61aad551fbcf353a8b5f77e2e91f085bc), bắt đầu từ [DEPLOYMENT.md](https://github.com/chung6a8m/MyWHMS.MobileWeb/blob/d88e96b61aad551fbcf353a8b5f77e2e91f085bc/docs/engineering/DEPLOYMENT.md). Kết quả nghiệm thu của client cũ là tài liệu tham khảo, không phải bằng chứng runtime của client mới.
 
 ## Baseline và các thay đổi chính

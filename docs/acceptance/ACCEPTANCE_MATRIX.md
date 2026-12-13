@@ -35,6 +35,8 @@ Một increment có thể đóng một phần gate bằng evidence có phạm vi
 
 [IMW-03 LOCAL VERIFIED](IMW-03.md) bổ sung recovery opt-in ở G03/G07/G11/G12, gồm marker qua reload cho Draft và lệnh vòng đời.
 
+[IMW-04 LOCAL VERIFIED](IMW-04.md) ghi pilot laptop với dữ liệu tổng hợp qua HTTP/HTTPS ở G02/G05/G08/G09/G10. Hai ca `IMW-DEVICE-01` và `IMW-DEVICE-02` trên thiết bị thật giữ **NOT_VERIFIED** theo OWN-IMW-07.
+
 ## 2. Foundation, navigation và overlay
 
 | Case | Gate | Kỳ vọng và evidence tối thiểu |
