@@ -31,6 +31,8 @@ Một increment có thể đóng một phần gate bằng evidence có phạm vi
 
 [IMW-01D LOCAL VERIFIED](IMW-01D.md) bổ sung Caddy static HTTP, artifacts, rollback và stop/reopen tại G02/G06/G08/G09/G10.
 
+[IMW-02 LOCAL VERIFIED](IMW-02.md) bổ sung các lệnh vòng đời, quyền kho, giữ và giải phóng reservation ở G05/G07/G10/G11.
+
 ## 2. Foundation, navigation và overlay
 
 | Case | Gate | Kỳ vọng và evidence tối thiểu |

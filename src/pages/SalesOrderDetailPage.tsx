@@ -2,7 +2,8 @@ import { IonBadge, IonButton, IonContent, IonPage, IonSpinner, useIonViewWillEnt
 import { useQuery } from '@tanstack/react-query';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { salesOrdersPath } from '../app/navigation';
-import { canUseSalesDraft, readErrorMessage, salesKey, useRouteServices } from '../app/route-services';
+import { canUseSalesDraft, readErrorMessage, salesOrderKey, useRouteServices } from '../app/route-services';
+import { OrderLifecycleControls } from '../features/sales/OrderLifecycleControls';
 import { SalesDraftEditor } from '../features/sales/SalesDraftEditor';
 import type { OrderView } from '../shared/api/contracts';
 import { OrderState } from '../shared/ui/OrderState';
@@ -52,7 +53,7 @@ export function SalesOrderDetailPage() {
   const valid = orderIdValid(orderId);
   const canRead = context.Capabilities.CanReadSalesDrafts && context.Warehouses.length > 0;
   const order = useQuery({
-    queryKey: [...salesKey(context, generation), 'order', orderId, context.Warehouses.map(item => item.Id)],
+    queryKey: salesOrderKey(context, generation, orderId),
     enabled: valid && canRead,
     queryFn: ({ signal }) => gateway.retrieveOrder(orderId, signal),
     retry: false,
@@ -85,7 +86,12 @@ export function SalesOrderDetailPage() {
               <IonButton fill="outline" onClick={() => void refresh()}>{messages.retryRead}</IonButton>
             </div>
           )}
-          {visibleOrder && <ReadOnlyOrder order={visibleOrder} explainUnsupported={mayUpdate && !visibleOrder.supported} />}
+          {visibleOrder && (
+            <>
+              <ReadOnlyOrder order={visibleOrder} explainUnsupported={mayUpdate && !visibleOrder.supported} />
+              <OrderLifecycleControls order={visibleOrder} />
+            </>
+          )}
         </main>
       </IonContent>
     </IonPage>

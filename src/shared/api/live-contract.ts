@@ -1,5 +1,6 @@
 import type {
-  CustomerOption, MobileBootstrapV1, OrderView, Page, ProductOption, SalesDocumentResponse, SalesOrderLineRequest, SalesOrderSaveRequest,
+  CustomerOption, MobileBootstrapV1, OrderView, Page, ProductOption, SalesDocumentResponse, SalesOrderActionRequest,
+  SalesOrderLineRequest, SalesOrderSaveRequest,
 } from './contracts';
 import { GatewayError } from './gateway';
 import { buildSaveRequest, isCalendarDate, isPositiveInt32, isPositiveInt64, isSalesDocumentResponse, parseDecimalInput } from './validation';
@@ -99,6 +100,12 @@ export function decodeSessionStatus(value: unknown) {
   return { UserId: UserId === '' || UserId === null ? null : documentId(UserId), AccountInactive: boolean(AccountInactive) };
 }
 
+function nextRevision(revision: string): string {
+  const expected = (BigInt(revision) + 1n).toString();
+  if (!isPositiveInt64(expected)) throw new GatewayError('SalesOrderRevisionConflict', true);
+  return expected;
+}
+
 export function prepareDraftRequest(request: SalesOrderSaveRequest) {
   const invalidRequest = () => new GatewayError('InvalidRequest', true);
   const { Id, Revision, Lines, OrderDate } = request;
@@ -113,13 +120,24 @@ export function prepareDraftRequest(request: SalesOrderSaveRequest) {
   const validated = buildSaveRequest(request, existing);
   if (!validated.ok || Id?.startsWith('0') || Revision?.startsWith('0')) throw invalidRequest();
 
-  const expectedRevision = Revision === undefined ? '1' : (BigInt(Revision) + 1n).toString();
-  if (!isPositiveInt64(expectedRevision)) throw new GatewayError('SalesOrderRevisionConflict', true);
-  return { body: validated.value, expectedRevision };
+  return { body: validated.value, expectedRevision: Revision === undefined ? '1' : nextRevision(Revision) };
 }
 
-export function decodeDraftAck(value: unknown, id: string | undefined, expectedRevision: string): SalesDocumentResponse {
-  if (!isSalesDocumentResponse(value) || value.State !== 1 || value.Id.startsWith('0') ||
+export function prepareOrderActionRequest(request: SalesOrderActionRequest) {
+  const { Id, Revision } = request;
+  if (!isPositiveInt64(Id) || Id.startsWith('0') || !isPositiveInt64(Revision) || Revision.startsWith('0')) {
+    throw new GatewayError('InvalidRequest', true);
+  }
+  return { body: { Id, Revision }, expectedRevision: nextRevision(Revision) };
+}
+
+export function decodeSalesAck(
+  value: unknown,
+  id: string | undefined,
+  expectedRevision: string,
+  state: SalesDocumentResponse['State'],
+): SalesDocumentResponse {
+  if (!isSalesDocumentResponse(value) || value.State !== state || value.Id.startsWith('0') ||
       (id !== undefined && value.Id !== id) || value.Revision !== expectedRevision) throw new GatewayError('OutcomeUnknown');
   return { Id: value.Id, Revision: value.Revision, State: value.State };
 }
@@ -192,6 +210,7 @@ export function decodeOrderDetail(value: unknown): OrderView {
     total,
     hasOpenDeliveries: boolean(wire.HasOpenDeliveries),
     supported: false,
+    lifecycleSupported: false,
   };
 }
 

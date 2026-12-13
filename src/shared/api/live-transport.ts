@@ -1,4 +1,5 @@
-import { GatewayError, salesWriteTimeoutMs } from './gateway';
+import { GatewayError, salesWriteTimeoutMs, type SalesOrderAction } from './gateway';
+import { isSalesOrderAction } from './order-actions';
 
 const csrfCookie = 'CSRF-TOKEN=';
 const sessionErrorHeader = 'X-MyWHMS-Session-Error';
@@ -13,16 +14,31 @@ const knownDraftRejections = new Set([
   'AccessDenied', 'WarehouseScopeDenied', 'InvalidRequest', 'InvalidSalesOrder', 'InventoryBusy',
   'SalesOrderRevisionConflict', 'SalesOrderTransitionInvalid', 'SalesOrderNotFound', 'NumberSequenceUnavailable',
 ]);
+// SalesOrders and InventoryReservations rollback these explicit business rejections at the pinned MyWHMS baseline.
+const commonActionRejections = [
+  'AccessDenied', 'WarehouseScopeDenied', 'InvalidRequest', 'InventoryBusy', 'SalesOrderRevisionConflict',
+  'SalesOrderTransitionInvalid', 'SalesOrderNotFound', 'InvalidReservation', 'InventoryReservationConflict',
+];
+const finishRejections = new Set([...commonActionRejections, 'SalesOrderPendingDeliveries', 'InventoryReservationNotFound']);
+const actionRejections = {
+  Confirm: new Set([
+    ...commonActionRejections, 'InvalidSalesOrder', 'ProductNotPhysical', 'SalesAmountOverflow', 'InvalidInputQuantity',
+    'UnknownProductUnit', 'InvalidConversionFactor', 'BaseQuantityOverflow', 'InexactBaseQuantity',
+    'InventoryBaseUnitMismatch', 'InsufficientAvailableStock',
+  ]),
+  Cancel: finishRejections,
+  Close: finishRejections,
+};
 const loginRejections = new Map([
   ['AccountChanged', 'AccountChanged'], ['AuthenticationError', 'LoginRejected'],
   ['InactivatedAccount', 'AccountInactive'], ['AntiforgeryRejected', 'AntiforgeryRejected'],
 ]);
 
 type TransportOptions = { fetch?: typeof fetch; readCookie?: () => string; timeoutMs?: number };
-type RequestKind = 'read' | 'draft' | 'login';
+type RequestKind = 'read' | 'draft' | 'login' | SalesOrderAction;
 type RequestOptions = { expectedAccount?: string; body?: object } & (
   { kind?: 'read' | 'login'; signal?: AbortSignal } |
-  { kind: 'draft'; signal?: never }
+  { kind: 'draft' | SalesOrderAction; signal?: never }
 );
 
 function currentCsrf(cookie: string) {
@@ -47,6 +63,7 @@ function rejectKnownError(kind: RequestKind, status: number, code: string) {
   if (kind === 'read' && knownReadRejections.has(code)) throw new GatewayError(code, true);
   if (status !== 400) return;
   if (kind === 'draft' && knownDraftRejections.has(code)) throw new GatewayError(code, true);
+  if (isSalesOrderAction(kind) && actionRejections[kind].has(code)) throw new GatewayError(code, true);
   const loginCode = kind === 'login' && loginRejections.get(code);
   if (loginCode) throw new GatewayError(loginCode, true);
 }
@@ -65,10 +82,10 @@ export function createLiveTransport({
       headers.set('X-CSRF-TOKEN', currentCsrf(readCookie()));
     }
 
-    const writingDraft = kind === 'draft';
-    const unavailable = writingDraft ? 'OutcomeUnknown' : 'ServiceUnavailable';
-    const invalid = writingDraft ? 'OutcomeUnknown' : 'UnsupportedContract';
-    const timeout = AbortSignal.timeout(writingDraft ? salesWriteTimeoutMs : timeoutMs);
+    const businessWrite = kind === 'draft' || isSalesOrderAction(kind);
+    const unavailable = businessWrite ? 'OutcomeUnknown' : 'ServiceUnavailable';
+    const invalid = businessWrite ? 'OutcomeUnknown' : 'UnsupportedContract';
+    const timeout = AbortSignal.timeout(businessWrite ? salesWriteTimeoutMs : timeoutMs);
     const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
     let response: Response;
     try {
@@ -92,7 +109,7 @@ export function createLiveTransport({
     const sessionCode = response.headers.get(sessionErrorHeader);
     if (sessionCode && sessionStatuses.get(sessionCode) === response.status) throw new GatewayError(sessionCode, true);
     if (response.status >= 500) throw new GatewayError(unavailable);
-    if (response.status === 429 && !writingDraft) throw new GatewayError('RateLimited');
+    if (response.status === 429 && !businessWrite) throw new GatewayError('RateLimited');
     if (response.status === 403 && kind === 'read') throw new GatewayError('AccessDenied', true);
     const mediaType = response.headers.get('Content-Type')?.split(';')[0]?.trim().toLowerCase();
     if (mediaType !== 'application/json') {

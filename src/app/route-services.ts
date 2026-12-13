@@ -1,6 +1,7 @@
 import { createContext, useContext } from 'react';
 import type { DraftStore } from '../features/sales/draft-store';
 import type { OperationRegistry } from '../features/sales/operation-registry';
+import type { OrderLifecycleController } from '../features/sales/order-lifecycle';
 import type { SaveController } from '../features/sales/save-controller';
 import type { MobileBootstrapV1 } from '../shared/api/contracts';
 import { GatewayError, type SalesGateway } from '../shared/api/gateway';
@@ -13,6 +14,7 @@ export type RouteServices = {
   drafts: DraftStore;
   operations: OperationRegistry;
   save: SaveController;
+  lifecycle?: OrderLifecycleController;
   allowWrites: boolean;
   releaseWritesBlocked: boolean;
   showCatalog: boolean;
@@ -29,6 +31,10 @@ export function useRouteServices() {
 
 export function salesKey(context: MobileBootstrapV1, generation: number) {
   return ['sales', context.ApiContractVersion, context.UserId, generation] as const;
+}
+
+export function salesOrderKey(context: MobileBootstrapV1, generation: number, orderId: string) {
+  return [...salesKey(context, generation), 'order', orderId, context.Warehouses.map(item => item.Id)] as const;
 }
 
 export function canUseSalesDraft(context: MobileBootstrapV1) {

@@ -2,6 +2,7 @@ import { IonButton } from '@ionic/react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react';
 import { DraftStore } from '../features/sales/draft-store';
+import { OrderLifecycleController } from '../features/sales/order-lifecycle';
 import { OperationRegistry } from '../features/sales/operation-registry';
 import { SaveController } from '../features/sales/save-controller';
 import { LiveSessionBlock } from '../features/session/LiveSessionBlock';
@@ -25,11 +26,12 @@ function createEnvironment() {
   const matchesBuild = typeof entry === 'object' && entry.buildId === __IMW_TRIAL_BUILD_ID__;
   const ordinaryBuild = entry === 'untracked' && !__IMW_TRIAL_BUILD_ID__;
   const release = new ClientReleaseMonitor(matchesBuild || ordinaryBuild ? entry : 'invalid');
+  const verifyRelease = ordinaryBuild ? undefined : release.verifyBeforeWrite;
+  const lifecycle = new OrderLifecycleController(session, drafts, operations, owner => live.gatewayFor(owner), verifyRelease);
   const save = new SaveController(
-    session, drafts, operations, owner => live.gatewayFor(owner), undefined, undefined,
-    ordinaryBuild ? undefined : release.verifyBeforeWrite,
+    session, drafts, operations, owner => live.gatewayFor(owner), undefined, undefined, verifyRelease, lifecycle.isBlocking,
   );
-  return { live, session, queryClient, drafts, operations, save, release };
+  return { live, session, queryClient, drafts, operations, save, release, lifecycle };
 }
 
 function SessionExpiry({ session, expiration }: { session: SessionCoordinator; expiration: string | null }) {
@@ -51,7 +53,7 @@ function SessionExpiry({ session, expiration }: { session: SessionCoordinator; e
 }
 
 export default function LiveApp() {
-  const [{ live, session, queryClient, drafts, operations, save, release }] = useState(createEnvironment);
+  const [{ live, session, queryClient, drafts, operations, save, release, lifecycle }] = useState(createEnvironment);
   const releaseWritable = useSyncExternalStore(release.subscribe, release.canWrite);
 
   useEffect(() => {
@@ -111,7 +113,7 @@ export default function LiveApp() {
   return (
     <QueryClientProvider client={queryClient}>
       <div className="imw-live">
-        <ReleaseNotice release={release} drafts={drafts} operations={operations} />
+        <ReleaseNotice release={release} drafts={drafts} operations={operations} lifecycle={lifecycle} session={session} />
         <SessionBoundary
           session={session}
           queryClient={queryClient}
@@ -155,6 +157,7 @@ export default function LiveApp() {
                   drafts={drafts}
                   operations={operations}
                   save={save}
+                  lifecycle={lifecycle}
                   releaseWritesBlocked={!releaseWritable}
                   showCatalog
                 />

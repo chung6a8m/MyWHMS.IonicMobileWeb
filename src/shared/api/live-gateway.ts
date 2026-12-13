@@ -1,10 +1,11 @@
 import type { MobileBootstrapV1, SalesOrderLineRequest } from './contracts';
 import { GatewayError, type ContextPort, type LoginCredentials, type SalesGateway } from './gateway';
 import {
-  decodeBootstrap, decodeCustomer, decodeDraftAck, decodeOrderDetail, decodeOrderSummary, decodePage, decodeProduct,
-  decodeProductFact, decodeSessionStatus, prepareDraftRequest,
+  decodeBootstrap, decodeCustomer, decodeOrderDetail, decodeOrderSummary, decodePage, decodeProduct,
+  decodeProductFact, decodeSalesAck, decodeSessionStatus, prepareDraftRequest, prepareOrderActionRequest,
 } from './live-contract';
 import { createLiveTransport } from './live-transport';
+import { canTransitionSalesOrder, hasSalesOrderActionPermission, isSalesOrderAction, salesOrderActions, salesOrderActionTarget } from './order-actions';
 import { isPositiveInt32, isPositiveInt64 } from './validation';
 
 const bootstrapPath = '/Services/Mobile/V1/Bootstrap';
@@ -150,11 +151,14 @@ export function createLiveEnvironment(options?: Parameters<typeof createLiveTran
           if (order.document.Id !== id) throw new GatewayError('UnsupportedContract');
           canReadWarehouse(current, order.document.WarehouseId);
           const { State, TaxId, Lines } = order.document;
-          if (State !== 1 || TaxId !== null || !Lines.length || !current.Capabilities.CanUpdateSalesDraft ||
+          const canEdit = State === 1 && current.Capabilities.CanUpdateSalesDraft;
+          const canAct = salesOrderActions.some(action => canTransitionSalesOrder(action, State, current.Permissions));
+          if (TaxId !== null || !Lines.length || (!canEdit && !canAct) ||
               !current.Permissions.includes('MasterData:Read')) return order;
 
           try {
-            return { ...order, supported: await supportsAllProducts(Lines, signal) };
+            const supported = await supportsAllProducts(Lines, signal);
+            return { ...order, supported: canEdit && supported, lifecycleSupported: canAct && supported };
           } catch (error) {
             if (error instanceof GatewayError && !contextErrors.has(error.code)) return order;
             throw error;
@@ -193,7 +197,21 @@ export function createLiveEnvironment(options?: Parameters<typeof createLiveTran
         const action = body.Id === undefined ? 'Create' : 'Update';
         const result = await json(`${salesPath}/${action}`, { kind: 'draft', body, expectedAccount: accountId });
         // A valid ACK belongs to this request even if the display context changes while the server commits.
-        return decodeDraftAck(result, body.Id, expectedRevision);
+        return decodeSalesAck(result, body.Id, expectedRevision, 1);
+      },
+
+      async transitionOrder(action, request) {
+        if (!isSalesOrderAction(action)) throw new GatewayError('InvalidRequest', true);
+        const current = requireContext();
+        const { body, expectedRevision } = prepareOrderActionRequest(request);
+        if (!current.Capabilities.CanReadSalesDrafts || !hasSalesOrderActionPermission(action, current.Permissions)) {
+          throw new GatewayError('AccessDenied', true);
+        }
+        if (!current.Warehouses.length) throw new GatewayError('WarehouseScopeDenied', true);
+        requireCatalog(current);
+
+        const result = await json(`${salesPath}/${action}`, { kind: action, body, expectedAccount: accountId });
+        return decodeSalesAck(result, body.Id, expectedRevision, salesOrderActionTarget(action));
       },
     };
   }

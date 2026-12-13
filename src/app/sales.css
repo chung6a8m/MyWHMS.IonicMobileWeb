@@ -126,6 +126,21 @@ button:focus-visible {
   margin-block-start: 0.7rem;
 }
 
+.imw-lifecycle {
+  margin-block: 0.85rem;
+}
+
+.imw-lifecycle p {
+  margin-block: 0.5rem;
+}
+
+.imw-lifecycle-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.55rem;
+  margin-block-start: 0.45rem;
+}
+
 .imw-filters ion-select,
 .imw-filters ion-input,
 .imw-fields ion-select,
