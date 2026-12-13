@@ -67,7 +67,10 @@ export default defineConfig(async ({ mode, command }): Promise<UserConfig> => {
     appType: 'mpa',
     build: { outDir: runtime === 'demo' ? 'dist-demo' : 'dist' },
     server: { host: '127.0.0.1', port: 5174, strictPort: true, ...(browserFixtures && { hmr: false }) },
-    define: { __IMW_BROWSER_FIXTURES__: browserFixtures },
+    define: {
+      __IMW_BROWSER_FIXTURES__: browserFixtures,
+      __IMW_TRIAL_BUILD_ID__: JSON.stringify(''),
+    },
     plugins: [react(), mobileNavigation(), clientManifest(runtime), fixturePlugin],
   };
 });

@@ -10,15 +10,16 @@ import { newSalesOrderPath, salesOrdersPath } from './navigation';
 import { RouteServicesContext, type RouteServices } from './route-services';
 import './sales.css';
 
-type AppRoutesProps = Omit<RouteServices, 'messages' | 'allowWrites' | 'showCatalog'> & {
+type AppRoutesProps = Omit<RouteServices, 'messages' | 'allowWrites' | 'releaseWritesBlocked' | 'showCatalog'> & {
   language?: Language;
   allowWrites?: boolean;
+  releaseWritesBlocked?: boolean;
   showCatalog?: boolean;
 };
 
-export function AppRoutes({ language = 'vi', allowWrites = true, showCatalog = false, ...services }: AppRoutesProps) {
+export function AppRoutes({ language = 'vi', allowWrites = true, releaseWritesBlocked = false, showCatalog = false, ...services }: AppRoutesProps) {
   return (
-    <RouteServicesContext.Provider value={{ ...services, allowWrites, showCatalog, messages: dictionaries[language] }}>
+    <RouteServicesContext.Provider value={{ ...services, allowWrites, releaseWritesBlocked, showCatalog, messages: dictionaries[language] }}>
       <IonReactRouter basename="/im">
         <IonRouterOutlet swipeGesture={false}>
           <Route path="/" element={<Navigate to={salesOrdersPath} replace />} />

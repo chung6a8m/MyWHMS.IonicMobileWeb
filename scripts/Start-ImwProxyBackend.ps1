@@ -63,7 +63,7 @@ try {
         if (!$original.ContainsKey($name)) { $original[$name] = $null }
         [Environment]::SetEnvironmentVariable($name, $overrides[$name], 'Process')
     }
-    & dotnet .\MyWHMS.Web.dll --urls "http://127.0.0.1:$Port"
+    & dotnet (Join-Path $publish 'MyWHMS.Web.dll') --UseForwardedHeaders=True --urls "http://127.0.0.1:$Port"
     if ($LASTEXITCODE -ne 0) { throw "MyWHMS exited with code $LASTEXITCODE." }
 } finally {
     foreach ($name in $original.Keys) {

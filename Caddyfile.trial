@@ -1,0 +1,71 @@
+{
+	admin off
+	persist_config off
+	auto_https disable_redirects
+	local_certs
+	skip_install_trust
+}
+
+{$IMW_TRIAL_ORIGIN:http://127.0.0.1:8080} {
+	bind 127.0.0.1
+	encode zstd gzip
+
+	@bareIm {
+		method GET HEAD
+		path /im
+	}
+	redir @bareIm /im/{?query} 308
+
+	handle /im {
+		respond 404
+	}
+
+	handle_path /im/* {
+		handle /assets/* {
+			root * "{$IMW_TRIAL_ROOT:.local/imw-trial}/shared"
+			@asset {
+				method GET HEAD
+				path_regexp ^/assets/[A-Za-z0-9][A-Za-z0-9_.-]*-[A-Za-z0-9_-]{8}\.(js|css|svg|woff|woff2)$
+				file
+			}
+			handle @asset {
+				header Cache-Control "public, max-age=31536000, immutable" {
+					match status 200 206 304
+				}
+				file_server
+			}
+			handle {
+				respond 404
+			}
+		}
+
+		@index {
+			method GET HEAD
+			path /index.html
+		}
+		@navigation {
+			method GET HEAD
+			header_regexp Accept "(?i)(^|,)[ \t]*text/html([ \t]*[;,]|[ \t]*$)"
+			expression `{http.request.header.Sec-Fetch-Dest} in ["", "document", "iframe"]`
+			not path_regexp (?i)^/(?:@|(?:assets|src|node_modules|api|services|account|esm|dynamicdata|uploads?)(?:/|$))
+			not path_regexp \.
+		}
+		root * "{$IMW_TRIAL_ROOT:.local/imw-trial}/current"
+		handle @index {
+			header Cache-Control no-store
+			file_server
+		}
+		handle @navigation {
+			header Cache-Control no-store
+			rewrite * /index.html
+			file_server
+		}
+		handle {
+			respond 404
+		}
+	}
+
+	handle {
+		reverse_proxy 127.0.0.1:{$IMW_TRIAL_BACKEND_PORT:5181}
+	}
+}
