@@ -3,9 +3,10 @@ import { DraftStore } from '../../src/features/sales/draft-store';
 import { OperationRegistry } from '../../src/features/sales/operation-registry';
 import { SaveController } from '../../src/features/sales/save-controller';
 import { SessionCoordinator } from '../../src/features/session/session-coordinator';
-import { createValidDraft } from '../../src/mocks/fixtures';
+import { createValidDraft, fixtureOrderId } from '../../src/mocks/fixtures';
 import { createMockEnvironment } from '../../src/mocks/mock-gateway';
 import type { SalesDocumentResponse } from '../../src/shared/api/contracts';
+import { GatewayError } from '../../src/shared/api/gateway';
 
 const owner = '101';
 const draftKey = 'new:save';
@@ -97,4 +98,41 @@ test('a valid old-context ACK is recorded without hydrating the input in the new
   expect(operations.get(owner, draftKey)).toMatchObject({ state: 'acknowledged', hydrated: false });
   expect(drafts.get(owner, draftKey)).toMatchObject({ dirty: true });
   expect(drafts.get('202', draftKey)).toBeUndefined();
+});
+
+test('an unknown Update stays locked until the user adopts the exact advanced server revision', async () => {
+  const { mock, drafts, operations, save, gateway } = await setup();
+  const key = `existing:${fixtureOrderId}`;
+  const baseline = await gateway.retrieveOrder(fixtureOrderId);
+  const input = structuredClone(baseline.document);
+  input.Lines[0]!.Quantity = '0,5';
+  drafts.upsert({ ownerId: owner, key, id: fixtureOrderId, revision: baseline.document.Revision,
+    originalWarehouseId: baseline.document.WarehouseId, input, dirty: true, nextLineId: '9007199254740994' });
+  mock.setScenario('commit-then-drop-ack');
+  expect(await save.save(owner, key)).toBe('unknown');
+  mock.setScenario('ready');
+  const compared = await save.reconcileExisting(owner, key);
+  expect(compared.document.Lines[0]?.Quantity).toBe('0.5');
+  expect(await save.adoptServerVersion(owner, key, baseline.document.Revision)).toBe('changed');
+  expect(operations.get(owner, key)?.state).toBe('unknown');
+  expect(drafts.get(owner, key)?.input.Lines[0]?.Quantity).toBe('0,5');
+  expect(await save.adoptServerVersion(owner, key, compared.document.Revision)).toBe('adopted');
+  expect(operations.get(owner, key)).toBeUndefined();
+  expect(drafts.get(owner, key)).toMatchObject({ revision: compared.document.Revision, dirty: false });
+});
+
+test('an unchanged server revision cannot release an unknown Update', async () => {
+  const { session, drafts, operations, gateway } = await setup();
+  const key = `existing:${fixtureOrderId}`;
+  const { document } = await gateway.retrieveOrder(fixtureOrderId);
+  drafts.upsert({ ownerId: owner, key, id: fixtureOrderId, revision: document.Revision,
+    originalWarehouseId: document.WarehouseId, input: document, dirty: true, nextLineId: '9007199254740994' });
+  const save = new SaveController(session, drafts, operations, () => ({
+    ...gateway,
+    async saveDraft() { throw new GatewayError('OutcomeUnknown'); },
+  }), () => true);
+  expect(await save.save(owner, key)).toBe('unknown');
+  expect(await save.adoptServerVersion(owner, key, document.Revision)).toBe('not-advanced');
+  expect(operations.get(owner, key)?.state).toBe('unknown');
+  expect(drafts.get(owner, key)?.dirty).toBe(true);
 });

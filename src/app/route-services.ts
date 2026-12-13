@@ -14,6 +14,7 @@ export type RouteServices = {
   operations: OperationRegistry;
   save: SaveController;
   allowWrites: boolean;
+  showCatalog: boolean;
   messages: Messages;
 };
 

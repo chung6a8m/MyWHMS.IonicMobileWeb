@@ -125,7 +125,7 @@ describe('mobile-v1 live reads', () => {
     });
   });
 
-  test('does not dispatch writes or reads outside bootstrapped scope', async () => {
+  test('does not dispatch reads or writes outside bootstrapped scope', async () => {
     const { fetch, live } = environment();
     fetch.mockResolvedValueOnce(response({ ...scope, Permissions: ['Warehouse:View'] }));
     await live.context.check();
@@ -133,7 +133,7 @@ describe('mobile-v1 live reads', () => {
     const request = buildSaveRequest(createValidDraft());
     if (!request.ok) throw new Error('Expected a valid fixture');
 
-    await expect(gateway.saveDraft(request.value)).rejects.toMatchObject({ code: 'WritesDisabled' });
+    await expect(gateway.saveDraft(request.value)).rejects.toMatchObject({ code: 'AccessDenied', knownRejection: true });
     await expect(gateway.listOrders(2, 0, 20)).rejects.toMatchObject({ code: 'WarehouseScopeDenied' });
     await expect(gateway.listProducts('', 0, 20)).rejects.toMatchObject({ code: 'AccessDenied' });
     expect(fetch).toHaveBeenCalledTimes(1);
@@ -149,6 +149,21 @@ describe('mobile-v1 live reads', () => {
     await live.context.check();
     fetch.mockResolvedValueOnce(response({ Entities: [{ ...summary, Id: 9007199254740992 }], TotalCount: 1 }));
     await expect(live.gatewayFor('101').listOrders(1, 0, 20)).rejects.toMatchObject({ code: 'UnsupportedContract' });
+  });
+
+  test('retains a successfully authorized order as read-only when catalog facts are unavailable', async () => {
+    const { fetch, live } = environment();
+    fetch.mockResolvedValueOnce(response(scope));
+    await live.context.check();
+    const invalidated = vi.fn();
+    const gateway = live.gatewayFor('101', invalidated);
+    fetch.mockResolvedValueOnce(response(detail)).mockResolvedValueOnce(new Response(null, { status: 502 }));
+    await expect(gateway.retrieveOrder(id)).resolves.toMatchObject({ supported: false, document: { Id: id } });
+    expect(invalidated).not.toHaveBeenCalled();
+
+    fetch.mockResolvedValueOnce(response(detail)).mockResolvedValueOnce(response({ Error: { Code: 'AccountChanged' } }, 409));
+    await expect(gateway.retrieveOrder(id)).rejects.toMatchObject({ code: 'AccountChanged' });
+    expect(invalidated).toHaveBeenCalledWith(expect.objectContaining({ code: 'AccountChanged' }));
   });
 });
 

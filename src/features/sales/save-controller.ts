@@ -1,11 +1,12 @@
 import type { OrderView, SalesDocumentResponse, SalesOrderSaveRequest } from '../../shared/api/contracts';
-import { GatewayError, type SalesGateway } from '../../shared/api/gateway';
+import { GatewayError, salesWriteTimeoutMs, type SalesGateway } from '../../shared/api/gateway';
 import { buildSaveRequest, isSalesDocumentResponse } from '../../shared/api/validation';
 import type { ContextToken, SessionCoordinator } from '../session/session-coordinator';
-import type { DraftStore } from './draft-store';
+import type { DraftRecord, DraftStore } from './draft-store';
 import type { OperationRegistry } from './operation-registry';
 
 type SaveResult = 'saved' | 'rejected' | 'unknown' | 'blocked' | 'stale';
+type AdoptResult = 'adopted' | 'not-advanced' | 'changed' | 'blocked' | 'stale';
 
 function validAck(ack: SalesDocumentResponse, request: SalesOrderSaveRequest) {
   const revision = request.Revision ? (BigInt(request.Revision) + 1n).toString() : '1';
@@ -23,7 +24,23 @@ function withAckTimeout<T>(pending: Promise<T>, timeoutMs: number) {
 
 function contextWasInvalidated(code: string) {
   return ['AccountChanged', 'AccountInactive', 'NotLoggedIn', 'AntiforgeryRejected',
-    'AccessDenied', 'WarehouseScopeDenied', 'DocumentUnavailable'].includes(code);
+    'AccessDenied', 'WarehouseScopeDenied', 'DocumentUnavailable', 'SalesOrderNotFound', 'SalesOrderTransitionInvalid'].includes(code);
+}
+
+function recordFromOrder(ownerId: string, key: string, view: OrderView, previous?: DraftRecord): DraftRecord {
+  const { Id, Revision, WarehouseId, CustomerId, OrderDate, TaxId, Lines } = view.document;
+  const limit = 9223372036854775807n;
+  const prior = BigInt(previous?.nextLineId ?? '1');
+  const next = Lines.reduce((candidate, { LineId }) => {
+    const line = BigInt(LineId);
+    return line >= candidate ? line + 1n : candidate;
+  }, prior > 0n ? prior : 1n);
+  return {
+    ownerId, key, id: Id, revision: Revision, originalWarehouseId: WarehouseId,
+    input: { WarehouseId, CustomerId, OrderDate, TaxId, Lines: Lines.map(line => ({ ...line })) },
+    customerName: view.customerName, lineLabels: view.lineLabels,
+    dirty: false, nextLineId: (next > limit ? limit - 1n : next).toString(),
+  };
 }
 
 export class SaveController {
@@ -35,7 +52,7 @@ export class SaveController {
     private readonly operations: OperationRegistry,
     private readonly gatewayFor: (ownerId: string) => SalesGateway,
     private readonly online: () => boolean = () => navigator.onLine,
-    private readonly timeoutMs = 30_000,
+    private readonly timeoutMs = salesWriteTimeoutMs,
   ) {}
 
   getErrors(ownerId: string, key: string) {
@@ -59,7 +76,8 @@ export class SaveController {
     const request = validated.value;
     const token = current.token;
     const operationId = crypto.randomUUID();
-    if (!this.operations.begin(ownerId, key, { operationId, token, request })) return 'blocked';
+    const sourceWarehouseId = draft.originalWarehouseId ?? request.WarehouseId;
+    if (!this.operations.begin(ownerId, key, { operationId, token, request, sourceWarehouseId })) return 'blocked';
 
     await this.session.revalidate();
     const checked = this.session.getSnapshot();
@@ -68,12 +86,12 @@ export class SaveController {
       return 'stale';
     }
     const { Capabilities, Permissions, Warehouses } = checked.context;
-    const oldWarehouse = draft.originalWarehouseId ?? request.WarehouseId;
-    const hasWarehouses = [request.WarehouseId, oldWarehouse].every(id => Warehouses.some(warehouse => warehouse.Id === id));
-    if (!this.online() || !hasWarehouses || !Permissions.includes('MasterData:Read')
+    const hasWarehouses = [request.WarehouseId, sourceWarehouseId].every(id => Warehouses.some(warehouse => warehouse.Id === id));
+    const online = this.online();
+    if (!online || !hasWarehouses || !Permissions.includes('MasterData:Read')
       || !Capabilities.CanReadSalesDrafts
       || !(request.Id ? Capabilities.CanUpdateSalesDraft : Capabilities.CanCreateSalesDraft)) {
-      this.operations.settle(ownerId, key, operationId, { state: 'rejected', code: this.online() ? 'AccessDenied' : 'Offline' });
+      this.operations.settle(ownerId, key, operationId, { state: 'rejected', code: online ? 'AccessDenied' : 'Offline' });
       return 'blocked';
     }
 
@@ -122,20 +140,7 @@ export class SaveController {
       const operation = this.operations.get(ownerId, key);
       if (operation?.operationId !== operationId || operation.state !== 'acknowledged') return 'stale';
       if (operation.hydrated) return 'saved';
-      const draft = this.drafts.get(ownerId, key);
-      this.drafts.upsert({
-        ...draft,
-        ownerId,
-        key,
-        input: current.document,
-        customerName: current.customerName,
-        lineLabels: current.lineLabels,
-        originalWarehouseId: current.document.WarehouseId,
-        id: ack.Id,
-        revision: current.document.Revision,
-        dirty: false,
-        nextLineId: draft?.nextLineId ?? '1',
-      });
+      this.drafts.upsert(recordFromOrder(ownerId, key, current, this.drafts.get(ownerId, key)));
       this.operations.markHydrated(ownerId, key, operationId);
       return 'saved';
     } catch {
@@ -144,15 +149,55 @@ export class SaveController {
   }
 
   async reconcileExisting(ownerId: string, key: string): Promise<OrderView> {
+    return (await this.readReconciliation(ownerId, key)).order;
+  }
+
+  async adoptServerVersion(ownerId: string, key: string, displayedRevision: string): Promise<AdoptResult> {
+    const operation = this.operations.get(ownerId, key);
+    const sentRevision = operation?.request.Revision;
+    if (!operation?.request.Id || !sentRevision || (operation.state !== 'unknown'
+      && !(operation.state === 'rejected' && operation.code === 'SalesOrderRevisionConflict'))) return 'blocked';
+
+    try {
+      const { order, token } = await this.readReconciliation(ownerId, key);
+      if (!this.session.isCurrent(token) || this.operations.get(ownerId, key) !== operation) return 'stale';
+      if (order.document.Revision !== displayedRevision) return 'changed';
+      if (BigInt(order.document.Revision) <= BigInt(sentRevision)) return 'not-advanced';
+
+      if (order.supported) {
+        this.drafts.upsert(recordFromOrder(ownerId, key, order, this.drafts.get(ownerId, key)));
+      } else {
+        this.drafts.discardInput(ownerId, key);
+      }
+      return this.operations.releaseReconciledUpdate(ownerId, key, operation.operationId) ? 'adopted' : 'stale';
+    } catch (error) {
+      return error instanceof GatewayError && error.code === 'AccountChanged' ? 'stale' : 'blocked';
+    }
+  }
+
+  private async readReconciliation(ownerId: string, key: string) {
     await this.session.revalidate();
     const current = this.session.getSnapshot();
     const operation = this.operations.get(ownerId, key);
-    const id = operation?.ack?.Id ?? operation?.request.Id ?? this.drafts.get(ownerId, key)?.id;
+    const draft = this.drafts.get(ownerId, key);
+    const id = operation?.ack?.Id ?? operation?.request.Id ?? draft?.id;
     if (current.phase !== 'ready' || current.token.accountId !== ownerId || !id) {
       throw new GatewayError('DocumentUnavailable', true);
     }
-    const result = await this.gatewayFor(ownerId).retrieveOrder(id);
+    const { Capabilities, Permissions, Warehouses } = current.context;
+    if (!Capabilities.CanReadSalesDrafts || !Capabilities.CanUpdateSalesDraft || !Permissions.includes('MasterData:Read')) {
+      throw new GatewayError('AccessDenied', true);
+    }
+    const checkWarehouse = (warehouseId: number | null | undefined) => warehouseId == null
+      || Warehouses.some(({ Id }) => Id === warehouseId);
+    if (![operation?.sourceWarehouseId, operation?.request.WarehouseId, draft?.input.WarehouseId].every(checkWarehouse)) {
+      throw new GatewayError('WarehouseScopeDenied', true);
+    }
+    const order = await this.gatewayFor(ownerId).retrieveOrder(id);
     if (!this.session.isCurrent(current.token)) throw new GatewayError('AccountChanged', true);
-    return result;
+    if (order.document.Id !== id || !checkWarehouse(order.document.WarehouseId)) {
+      throw new GatewayError('DocumentUnavailable', true);
+    }
+    return { order, token: current.token };
   }
 }

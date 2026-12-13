@@ -1,4 +1,4 @@
-import { GatewayError } from './gateway';
+import { GatewayError, salesWriteTimeoutMs } from './gateway';
 
 const csrfCookie = 'CSRF-TOKEN=';
 const sessionErrorHeader = 'X-MyWHMS-Session-Error';
@@ -8,9 +8,22 @@ const sessionStatuses = new Map([
 const knownReadRejections = new Set([
   'AccessDenied', 'WarehouseScopeDenied', 'DocumentUnavailable', 'InvalidRequest', 'InventoryBusy',
 ]);
+// MyWHMS SalesOrderEndpoint/SalesOrders and their authorization/sequence guards use 400 before save commit.
+const knownDraftRejections = new Set([
+  'AccessDenied', 'WarehouseScopeDenied', 'InvalidRequest', 'InvalidSalesOrder', 'InventoryBusy',
+  'SalesOrderRevisionConflict', 'SalesOrderTransitionInvalid', 'SalesOrderNotFound', 'NumberSequenceUnavailable',
+]);
+const loginRejections = new Map([
+  ['AccountChanged', 'AccountChanged'], ['AuthenticationError', 'LoginRejected'],
+  ['InactivatedAccount', 'AccountInactive'], ['AntiforgeryRejected', 'AntiforgeryRejected'],
+]);
 
 type TransportOptions = { fetch?: typeof fetch; readCookie?: () => string; timeoutMs?: number };
-type RequestOptions = { expectedAccount?: string; body?: object; signal?: AbortSignal };
+type RequestKind = 'read' | 'draft' | 'login';
+type RequestOptions = { expectedAccount?: string; body?: object } & (
+  { kind?: 'read' | 'login'; signal?: AbortSignal } |
+  { kind: 'draft'; signal?: never }
+);
 
 function currentCsrf(cookie: string) {
   const token = cookie.split(';').map((entry) => entry.trim())
@@ -19,22 +32,31 @@ function currentCsrf(cookie: string) {
   return token;
 }
 
-function getErrorCode(payload: unknown): string | undefined {
-  if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) throw new GatewayError('UnsupportedContract');
+function getErrorCode(payload: unknown, invalid: string): string | undefined {
+  if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) throw new GatewayError(invalid);
   const { Error: error } = payload as { Error?: unknown };
   if (error == null) return undefined;
   if (typeof error !== 'object' || Array.isArray(error) || !('Code' in error) || typeof error.Code !== 'string') {
-    throw new GatewayError('UnsupportedContract');
+    throw new GatewayError(invalid);
   }
   return error.Code;
 }
 
-export function createReadTransport({
+function rejectKnownError(kind: RequestKind, status: number, code: string) {
+  if (sessionStatuses.get(code) === status) throw new GatewayError(code, true);
+  if (kind === 'read' && knownReadRejections.has(code)) throw new GatewayError(code, true);
+  if (status !== 400) return;
+  if (kind === 'draft' && knownDraftRejections.has(code)) throw new GatewayError(code, true);
+  const loginCode = kind === 'login' && loginRejections.get(code);
+  if (loginCode) throw new GatewayError(loginCode, true);
+}
+
+export function createLiveTransport({
   fetch: fetchRequest = (path, options) => fetch(path, options),
   readCookie = () => document.cookie,
   timeoutMs = 15_000,
 }: TransportOptions = {}) {
-  return async function readJson(path: string, { expectedAccount, body, signal }: RequestOptions = {}): Promise<unknown> {
+  return async function requestJson(path: string, { kind = 'read', expectedAccount, body, signal }: RequestOptions = {}): Promise<unknown> {
     signal?.throwIfAborted();
     const headers = new Headers({ Accept: 'application/json' });
     if (expectedAccount !== undefined) headers.set('X-MyWHMS-Account', expectedAccount);
@@ -43,7 +65,10 @@ export function createReadTransport({
       headers.set('X-CSRF-TOKEN', currentCsrf(readCookie()));
     }
 
-    const timeout = AbortSignal.timeout(timeoutMs);
+    const writingDraft = kind === 'draft';
+    const unavailable = writingDraft ? 'OutcomeUnknown' : 'ServiceUnavailable';
+    const invalid = writingDraft ? 'OutcomeUnknown' : 'UnsupportedContract';
+    const timeout = AbortSignal.timeout(writingDraft ? salesWriteTimeoutMs : timeoutMs);
     const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
     let response: Response;
     try {
@@ -59,19 +84,32 @@ export function createReadTransport({
       });
     } catch {
       signal?.throwIfAborted();
-      throw new GatewayError('ServiceUnavailable');
+      throw new GatewayError(unavailable);
     }
     signal?.throwIfAborted();
-    if (timeout.aborted) throw new GatewayError('ServiceUnavailable');
+    if (timeout.aborted) throw new GatewayError(unavailable);
 
     const sessionCode = response.headers.get(sessionErrorHeader);
     if (sessionCode && sessionStatuses.get(sessionCode) === response.status) throw new GatewayError(sessionCode, true);
-    if (response.status >= 500) throw new GatewayError('ServiceUnavailable');
-    if (response.status === 429) throw new GatewayError('RateLimited');
+    if (response.status >= 500) throw new GatewayError(unavailable);
+    if (response.status === 429 && !writingDraft) throw new GatewayError('RateLimited');
+    if (response.status === 403 && kind === 'read') throw new GatewayError('AccessDenied', true);
     const mediaType = response.headers.get('Content-Type')?.split(';')[0]?.trim().toLowerCase();
     if (mediaType !== 'application/json') {
-      if (response.status === 403) throw new GatewayError('AccessDenied', true);
-      throw new GatewayError('UnsupportedContract');
+      // The public MVC Login antiforgery failure is an empty 400 without a session header.
+      if (kind === 'login' && response.status === 400 && !mediaType) {
+        let text: string;
+        try {
+          text = await response.text();
+        } catch {
+          signal?.throwIfAborted();
+          throw new GatewayError(unavailable);
+        }
+        signal?.throwIfAborted();
+        if (timeout.aborted) throw new GatewayError(unavailable);
+        if (!text) throw new GatewayError('AntiforgeryRejected', true);
+      }
+      throw new GatewayError(invalid);
     }
 
     let payload: unknown;
@@ -79,17 +117,13 @@ export function createReadTransport({
       payload = await response.json();
     } catch {
       signal?.throwIfAborted();
-      if (response.status === 403) throw new GatewayError('AccessDenied', true);
-      throw new GatewayError(timeout.aborted ? 'ServiceUnavailable' : 'UnsupportedContract');
+      throw new GatewayError(timeout.aborted ? unavailable : invalid);
     }
     signal?.throwIfAborted();
-    if (timeout.aborted) throw new GatewayError('ServiceUnavailable');
-    if (response.status === 403) throw new GatewayError('AccessDenied', true);
-    const code = getErrorCode(payload);
-    if (code && (sessionStatuses.get(code) === response.status || knownReadRejections.has(code))) {
-      throw new GatewayError(code, true);
-    }
-    if (code !== undefined || !response.ok) throw new GatewayError('UnsupportedContract');
+    if (timeout.aborted) throw new GatewayError(unavailable);
+    const code = getErrorCode(payload, invalid);
+    if (code) rejectKnownError(kind, response.status, code);
+    if (code !== undefined || !response.ok) throw new GatewayError(invalid);
     return payload;
   };
 }

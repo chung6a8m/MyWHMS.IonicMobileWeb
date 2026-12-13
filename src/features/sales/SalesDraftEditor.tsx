@@ -10,6 +10,7 @@ import type { DraftInput, OrderView } from '../../shared/api/contracts';
 import type { CustomerOption, ProductOption } from '../../shared/api/gateway';
 import { validationMessage } from '../../shared/i18n/messages';
 import { DecimalInput } from '../../shared/ui/DecimalInput';
+import { OrderState } from '../../shared/ui/OrderState';
 import { PageHeader } from '../../shared/ui/PageHeader';
 import { LookupModal } from '../lookups/LookupModal';
 import type { DraftRecord } from './draft-store';
@@ -75,7 +76,7 @@ export function SalesDraftEditor({ draftKey, order, initiallySaved }: Props) {
   const pageContent = useRef<HTMLElement>(null);
   const productsHeading = useId();
   const customerError = useId();
-  const overlays = useAccountDialog<'customer' | 'product' | 'leave' | 'discard'>();
+  const overlays = useAccountDialog<'customer' | 'product' | 'leave' | 'discard' | 'adopt'>();
   const [initialDate] = useState(localDate);
   const [feedback, setFeedback] = useState(initiallySaved ? messages.saved : '');
   const [formErrors, setFormErrors] = useState<Record<string, string>>();
@@ -93,9 +94,15 @@ export function SalesDraftEditor({ draftKey, order, initiallySaved }: Props) {
   const hasPending = operation?.state === 'pending';
   const unknown = canEdit && operation?.state === 'unknown';
   const unhydrated = canEdit && operation?.state === 'acknowledged' && !operation.hydrated;
-  const conflict = canEdit && operation?.state === 'rejected' && operation.code.includes('Conflict');
-  const locked = !canEdit || hasPending || unknown || unhydrated;
+  const conflict = canEdit && operation?.state === 'rejected' && operation.request.Id !== undefined
+    && operation.code === 'SalesOrderRevisionConflict';
+  const locked = !canEdit || hasPending || unknown || unhydrated || conflict;
   const title = order ? messages.detail : messages.newDraft;
+  const pendingRevision = operation?.request.Revision;
+  const serverAdvanced = serverCopy && pendingRevision
+    ? BigInt(serverCopy.document.Revision) > BigInt(pendingRevision)
+    : false;
+  const canAdopt = Boolean(current.id && (unknown || conflict) && canEdit && serverAdvanced && serverCopy?.supported);
 
   function update(setter: (record: DraftRecord) => DraftRecord) {
     if (locked || document.documentElement.hasAttribute('data-imw-masked')) return;
@@ -214,7 +221,7 @@ export function SalesDraftEditor({ draftKey, order, initiallySaved }: Props) {
           else (element?.shadowRoot?.querySelector<HTMLElement>('button') ?? element)?.focus();
         });
       } else {
-        if (!latest?.code?.includes('Conflict')) setFeedback(messages.saveRejected);
+        if (!latest?.request.Id || latest.code !== 'SalesOrderRevisionConflict') setFeedback(messages.saveRejected);
       }
     } else if (result === 'blocked' && (latest?.state !== 'acknowledged' || latest.hydrated)) {
       setFeedback(messages.saveBlocked);
@@ -229,7 +236,11 @@ export function SalesDraftEditor({ draftKey, order, initiallySaved }: Props) {
       const result = await save.hydrateAcknowledged(ownerId, draftKey);
       if (result === 'saved' && !document.documentElement.hasAttribute('data-imw-masked')) {
         showSavedOrder(actionPath);
+      } else if (result === 'blocked' && !document.documentElement.hasAttribute('data-imw-masked')) {
+        setFeedback(messages.readFailed);
       }
+    } catch {
+      if (!document.documentElement.hasAttribute('data-imw-masked')) setFeedback(messages.readFailed);
     } finally {
       setReading(false);
     }
@@ -238,11 +249,37 @@ export function SalesDraftEditor({ draftKey, order, initiallySaved }: Props) {
   async function compareServerCopy() {
     if (!current.id || reading) return;
     setReading(true);
+    setFeedback('');
     try {
       const copy = await save.reconcileExisting(ownerId, draftKey);
       if (!document.documentElement.hasAttribute('data-imw-masked')) setServerCopy(copy);
     } catch {
       if (!document.documentElement.hasAttribute('data-imw-masked')) setFeedback(messages.readFailed);
+    } finally {
+      setReading(false);
+    }
+  }
+
+  async function adoptServerCopy(revision: string) {
+    if (reading || !canAdopt || document.documentElement.hasAttribute('data-imw-masked')) return;
+    setReading(true);
+    setFeedback('');
+    try {
+      const result = await save.adoptServerVersion(ownerId, draftKey, revision);
+      if (result === 'stale' || document.documentElement.hasAttribute('data-imw-masked')) return;
+      if (result === 'adopted') {
+        setServerCopy(undefined);
+        setFormErrors(undefined);
+        setFeedback(messages.adopted);
+        void client.invalidateQueries({ queryKey: salesKey(context, generation) });
+      } else if (result === 'changed') {
+        setServerCopy(undefined);
+        setFeedback(messages.differentRevision);
+      } else {
+        setFeedback(result === 'not-advanced' ? messages.noNewRevision : messages.adoptBlocked);
+      }
+    } catch {
+      if (!document.documentElement.hasAttribute('data-imw-masked')) setFeedback(messages.adoptBlocked);
     } finally {
       setReading(false);
     }
@@ -263,7 +300,7 @@ export function SalesDraftEditor({ draftKey, order, initiallySaved }: Props) {
             {order && <p className="imw-order-number">{order.orderNumber || order.document.Id}</p>}
           </div>
           {!canEdit && <p role="status">{messages.forbidden}</p>}
-          {feedback && <p className="imw-notice" role={feedback === messages.saved ? 'status' : 'alert'}>{feedback}</p>}
+          {feedback && <p className="imw-notice" role={feedback === messages.saved || feedback === messages.adopted ? 'status' : 'alert'}>{feedback}</p>}
           {unknown && (
             <section className="imw-notice" role="alert">
               <h2>{messages.unknown}</h2>
@@ -290,8 +327,13 @@ export function SalesDraftEditor({ draftKey, order, initiallySaved }: Props) {
           {canEdit && serverCopy && (
             <section className="imw-card imw-panel" aria-label={messages.compare}>
               <h2>{messages.compare}</h2>
-              <p>{serverCopy.customerName}</p>
-              <p>{serverCopy.document.OrderDate}</p>
+              <dl className="imw-order-detail">
+                <div><dt>{messages.revision}</dt><dd>{serverCopy.document.Revision}</dd></div>
+                <div><dt>{messages.warehouse}</dt><dd>{serverCopy.warehouseName}</dd></div>
+                <div><dt>{messages.customer}</dt><dd>{serverCopy.customerName}</dd></div>
+                <div><dt>{messages.date}</dt><dd>{serverCopy.document.OrderDate}</dd></div>
+              </dl>
+              <p><OrderState state={serverCopy.document.State} /></p>
               <ul className="imw-summary-lines">
                 {serverCopy.document.Lines.map(line => (
                   <li key={line.LineId}>
@@ -300,15 +342,27 @@ export function SalesDraftEditor({ draftKey, order, initiallySaved }: Props) {
                   </li>
                 ))}
               </ul>
+              {!serverAdvanced && <p role="status">{messages.noNewRevision}</p>}
+              {serverAdvanced && !serverCopy.supported && <p role="status">{messages.unsupported}</p>}
+              {canAdopt && (
+                <IonButton
+                  disabled={reading}
+                  fill="outline"
+                  onClick={event => overlays.open('adopt', event.currentTarget.shadowRoot?.querySelector('button') ?? event.currentTarget)}
+                >
+                  {messages.adopt}
+                </IonButton>
+              )}
             </section>
           )}
           {canEdit && (
             <>
+              {serverCopy && <h2 className="imw-section-heading">{messages.localInput}</h2>}
               <section className="imw-card imw-panel">
                 <div className="imw-fields">
                   <IonSelect
                     data-imw-field="WarehouseId"
-                    disabled={locked || !!order}
+                    disabled={locked}
                     interface="popover"
                     label={messages.warehouse}
                     labelPlacement="stacked"
@@ -425,13 +479,18 @@ export function SalesDraftEditor({ draftKey, order, initiallySaved }: Props) {
       {canEdit && overlays.dialog === 'product' && (
         <LookupModal kind="product" modalRef={overlays.modalRef} onDismiss={overlays.onDismiss} onPick={pickProduct} />
       )}
-      {(overlays.dialog === 'leave' || overlays.dialog === 'discard') && (
+      {(overlays.dialog === 'leave' || overlays.dialog === 'discard' || overlays.dialog === 'adopt') && (
         <EditorDecisionModal
-          discardOnly={overlays.dialog === 'discard'}
+          decision={overlays.dialog}
           modalRef={overlays.modalRef}
           onDismiss={overlays.onDismiss}
           onKeep={overlays.dialog === 'leave' ? () => overlays.confirm(leave) : undefined}
-          onDiscard={() => {
+          onConfirm={() => {
+            if (overlays.dialog === 'adopt') {
+              const revision = serverCopy?.document.Revision;
+              if (revision) overlays.confirm(() => { void adoptServerCopy(revision); });
+              return;
+            }
             const shouldLeave = overlays.dialog === 'leave';
             overlays.confirm(() => discard(shouldLeave));
           }}

@@ -85,3 +85,24 @@ test('suspension during account recovery cannot reopen the mask with a late resp
   await recheck;
   expect(session.getSnapshot().phase).toBe('masked');
 });
+
+test('an expired session offers only the last verified owner and drops it on mismatch', async () => {
+  let state = 'ready';
+  const session = new SessionCoordinator({
+    async check(expected) {
+      if (state === 'ready') return { ...context('101'), Username: 'owner-a' };
+      if (state === 'expired') throw new GatewayError('NotLoggedIn');
+      if (expected === '101') throw new GatewayError('AccountChanged');
+      return { ...context('202'), Username: 'owner-b' };
+    },
+  });
+  expect(session.getRecoveryOwner()).toBeUndefined();
+  await session.revalidate();
+  state = 'expired';
+  await session.revalidate();
+  expect(session.getSnapshot()).toMatchObject({ phase: 'blocked', code: 'NotLoggedIn' });
+  expect(session.getRecoveryOwner()).toEqual({ accountId: '101', username: 'owner-a' });
+  state = 'changed';
+  await session.resume();
+  expect(session.getRecoveryOwner()).toEqual({ accountId: '202', username: 'owner-b' });
+});

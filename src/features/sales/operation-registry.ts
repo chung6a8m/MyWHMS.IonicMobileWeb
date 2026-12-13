@@ -5,6 +5,7 @@ type OperationIdentity = {
   operationId: string;
   token: ContextToken;
   request: SalesOrderSaveRequest;
+  sourceWarehouseId?: number;
 };
 
 type OperationOutcome =
@@ -31,6 +32,7 @@ export class OperationRegistry {
   begin(ownerId: string, key: string, identity: OperationIdentity) {
     const current = this.get(ownerId, key);
     if (current?.state === 'pending' || current?.state === 'unknown'
+      || (current?.state === 'rejected' && current.code === 'SalesOrderRevisionConflict' && current.request.Id)
       || (current?.state === 'acknowledged' && !current.hydrated)) return false;
     this.write(ownerId, key, { ...identity, state: 'pending' });
     return true;
@@ -48,6 +50,15 @@ export class OperationRegistry {
     if (current?.state === 'acknowledged' && current.operationId === operationId) {
       this.write(ownerId, key, { ...current, hydrated: true });
     }
+  }
+
+  releaseReconciledUpdate(ownerId: string, key: string, operationId: string) {
+    const current = this.get(ownerId, key);
+    if (!current?.request.Id || current.operationId !== operationId || (current.state !== 'unknown'
+      && !(current.state === 'rejected' && current.code === 'SalesOrderRevisionConflict'))) return false;
+    this.records.delete(JSON.stringify([ownerId, key]));
+    for (const listener of this.listeners) listener();
+    return true;
   }
 
   private write(ownerId: string, key: string, record: OperationRecord) {
