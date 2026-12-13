@@ -55,6 +55,19 @@ async function deleteFileIfPresent(path) {
   await unlink(path).catch((error) => { if (error.code !== 'ENOENT') throw error; });
 }
 
+async function renameWithWindowsRetry(from, to) {
+  const retryMs = [30, 60, 120, 240, 480, 960];
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await rename(from, to);
+      return;
+    } catch (error) {
+      if (process.platform !== 'win32' || !['EACCES', 'EBUSY', 'EPERM'].includes(error.code) || attempt >= retryMs.length) throw error;
+      await delay(retryMs[attempt]);
+    }
+  }
+}
+
 async function assertSameFile(path, bytes) {
   if (!(await readRegular(path)).equals(bytes)) throw new Error(`Release file collision: ${path}`);
 }
@@ -93,7 +106,7 @@ async function retainRelease(releases, artifact) {
       throw new Error('Release staging must stay within the trial releases directory.');
     }
     try {
-      await rename(temporary, retained);
+      await renameWithWindowsRetry(temporary, retained);
     } catch (error) {
       if (!(await statIfPresent(retained)) || !['EEXIST', 'ENOTEMPTY', 'EPERM', 'EACCES'].includes(error.code)) throw error;
       await releasesMatch();
@@ -116,16 +129,7 @@ async function replaceHtml(currentDir, bytes) {
   try {
     await writeNew(temporary, bytes);
     // Readers must observe the whole previous HTML or the whole replacement.
-    const retryMs = [25, 50, 100, 200];
-    for (let attempt = 0; ; attempt++) {
-      try {
-        await rename(temporary, active);
-        return;
-      } catch (error) {
-        if (process.platform !== 'win32' || !['EACCES', 'EBUSY', 'EPERM'].includes(error.code) || attempt >= retryMs.length) throw error;
-        await delay(retryMs[attempt]);
-      }
-    }
+    await renameWithWindowsRetry(temporary, active);
   } finally {
     await deleteFileIfPresent(temporary);
   }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { cp, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readFile, readdir, unlink, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { expect } from '@playwright/test';
 import { login, loopback, openChromium, pathname, reportFailure, salesPath } from '../trial-browser.mjs';
@@ -42,10 +42,12 @@ async function routing() {
   assert.ok([404, 405].includes(writeNav.status));
   notHtml(writeNav);
   for (const suffix of ['js', 'css', 'svg', 'woff2']) {
-    const asset = await resource(`/im/assets/does-not-exist.${suffix}`, 'text/html');
-    assert.equal(asset.status, 404);
-    notHtml(asset);
-    assert.doesNotMatch(asset.headers.get('cache-control') ?? '', /immutable/i);
+    for (const stem of ['does-not-exist', 'does-not-exist-AbCd1234']) {
+      const asset = await resource(`/im/assets/${stem}.${suffix}`, 'text/html');
+      assert.equal(asset.status, 404);
+      notHtml(asset);
+      assert.doesNotMatch(asset.headers.get('cache-control') ?? '', /immutable/i);
+    }
   }
   const api = await resource('/Services/Mobile/V1/Bootstrap', 'application/json');
   assert.equal(api.status, 401);
@@ -63,12 +65,16 @@ async function artifact(path) {
   return { root, manifest, assets };
 }
 
-function activate(source, shouldSucceed = true) {
+function activate(source, expectedFailure) {
   const runtimeEnv = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.endsWith('_PASSWORD')));
   const result = spawnSync(process.execPath, ['scripts/trial.mjs', 'activate', source, env('IMW01D_TRIAL_ROOT'),
     env('IMW01D_BACKEND_PUBLISH'), env('IMW01D_BACKEND_MANIFEST')], { encoding: 'utf8', env: runtimeEnv, timeout: 25_000 });
-  if (shouldSucceed) assert.equal(result.status, 0, result.stderr || result.stdout);
-  else assert.ok(result.status !== null && result.status !== 0, 'Corrupted artifact must fail activation cleanly');
+  if (expectedFailure) {
+    assert.ok(result.status !== null && result.status !== 0, 'Invalid release must fail activation cleanly');
+    assert.match(result.stderr, expectedFailure);
+  } else {
+    assert.equal(result.status, 0, result.stderr || result.stdout);
+  }
 }
 
 async function signIn(page, target) {
@@ -114,8 +120,19 @@ async function exercise(page) {
   await cp(next.root, corruptPath, { recursive: true, errorOnExist: true, force: false });
   const damaged = join(corruptPath, 'assets', newOnlyAsset);
   await writeFile(damaged, Buffer.concat([await readFile(damaged), Buffer.from('\n/* verification fixture */\n')]));
-  activate(corruptPath, false);
+  activate(corruptPath, /Artifact checksum differs/);
   assert.equal(await activeEntry(), originalHtml);
+
+  const collision = join(env('IMW01D_TRIAL_ROOT'), 'shared', 'assets', newOnlyAsset);
+  const fixtureBytes = Buffer.from('/* synthetic asset collision */\n');
+  await writeFile(collision, fixtureBytes, { flag: 'wx' });
+  try {
+    activate(next.root, /Release file collision/);
+    assert.equal(await activeEntry(), originalHtml);
+  } finally {
+    assert.deepEqual(await readFile(collision), fixtureBytes);
+    await unlink(collision);
+  }
 
   await signIn(page, orders);
   await page.getByRole('button', { name: 'Tạo đơn nháp', exact: true }).click();

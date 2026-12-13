@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { lstat, mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, mkdtemp, open, readFile, realpath, rm, rmdir, unlink, writeFile } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -71,6 +71,39 @@ async function buildLive(stage, buildId) {
   });
 }
 
+async function publishArtifact(output, { contents, manifestBytes }) {
+  await mkdir(output);
+  const assets = join(output, 'assets');
+  const createdFiles = [];
+  let createdAssets = false;
+  try {
+    await mkdir(assets);
+    createdAssets = true;
+    // The manifest goes last so a consumer cannot validate an incomplete output.
+    for (const [name, bytes] of [...contents, [manifestName, manifestBytes]]) {
+      const file = join(output, name);
+      const handle = await open(file, 'wx');
+      createdFiles.push(file);
+      try {
+        await handle.writeFile(bytes);
+      } finally {
+        await handle.close();
+      }
+    }
+    await validateArtifact(output, { backendTargetCommit: backendBaselineCommit });
+  } catch (error) {
+    const results = await Promise.allSettled(createdFiles.map((file) => unlink(file)));
+    const cleanupErrors = results.flatMap((result) => result.status === 'rejected' ? [result.reason] : []);
+    for (const directory of createdAssets ? [assets, output] : [output]) {
+      await rmdir(directory).catch((cleanupError) => cleanupErrors.push(cleanupError));
+    }
+    if (cleanupErrors.length) {
+      throw new AggregateError([error, ...cleanupErrors], `Artifact publication and cleanup failed at ${output}: ${error.message}`, { cause: error });
+    }
+    throw error;
+  }
+}
+
 async function buildTrial([directory = 'dist', clientCommit = sourceHead(), ...extra]) {
   if (extra.length) throw new Error('Usage: npm run build:trial -- [new-output-directory] [full-client-sha]');
   verifyCleanSource(clientCommit);
@@ -92,7 +125,6 @@ async function buildTrial([directory = 'dist', clientCommit = sourceHead(), ...e
     ...tools,
     backendTargetCommit: backendBaselineCommit,
   };
-  let published = false;
   try {
     await buildLive(stage, identity.buildId);
     const index = join(stage, 'index.html');
@@ -105,15 +137,13 @@ async function buildTrial([directory = 'dist', clientCommit = sourceHead(), ...e
       files: fileInventory(await readArtifactContents(stage)),
     };
     await writeFile(join(stage, manifestName), `${JSON.stringify(manifest, null, 2)}\n`);
-    const { manifestBytes } = await validateArtifact(stage, { backendTargetCommit: backendBaselineCommit });
+    const artifact = await validateArtifact(stage, { backendTargetCommit: backendBaselineCommit });
     verifyCleanSource(clientCommit, stage);
-    await checkAbsent(output);
-    await rename(stage, output);
-    published = true;
-    process.stdout.write(`Built trial ${identity.buildId} from ${clientCommit}\nArtifact ${output}\nManifest SHA-256 ${sha256(manifestBytes)}\n`);
+    await publishArtifact(output, artifact);
+    process.stdout.write(`Built trial ${identity.buildId} from ${clientCommit}\nArtifact ${output}\nManifest SHA-256 ${sha256(artifact.manifestBytes)}\n`);
   } finally {
-    if (!published && descendant(parent, stage) && basename(stage).startsWith('.imw-build-')) {
-      await rm(stage, { recursive: true, force: true });
+    if (descendant(parent, stage) && basename(stage).startsWith('.imw-build-')) {
+      await rm(stage, { recursive: true, force: true, maxRetries: 4, retryDelay: 100 });
     }
   }
 }
