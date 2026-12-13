@@ -3,14 +3,14 @@ import type { CustomerOption, MobileBootstrapV1, OrderView, Page, ProductOption,
 export type { CustomerOption, OrderView, Page, ProductOption } from './contracts';
 
 export interface ContextPort {
-  check(expectedAccountId?: string): Promise<MobileBootstrapV1>;
+  check(expectedAccountId?: string, signal?: AbortSignal): Promise<MobileBootstrapV1>;
 }
 
 export interface SalesGateway {
-  listOrders(warehouseId: number, skip: number, take: number, text?: string): Promise<Page<OrderView>>;
-  retrieveOrder(id: string): Promise<OrderView>;
-  listCustomers(text: string, skip: number, take: number): Promise<Page<CustomerOption>>;
-  listProducts(text: string, skip: number, take: number): Promise<Page<ProductOption>>;
+  listOrders(warehouseId: number, skip: number, take: number, text?: string, signal?: AbortSignal): Promise<Page<OrderView>>;
+  retrieveOrder(id: string, signal?: AbortSignal): Promise<OrderView>;
+  listCustomers(text: string, skip: number, take: number, signal?: AbortSignal): Promise<Page<CustomerOption>>;
+  listProducts(text: string, skip: number, take: number, signal?: AbortSignal): Promise<Page<ProductOption>>;
   saveDraft(request: SalesOrderSaveRequest): Promise<SalesDocumentResponse>;
 }
 

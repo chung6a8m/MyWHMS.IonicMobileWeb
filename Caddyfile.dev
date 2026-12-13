@@ -1,0 +1,20 @@
+{
+	admin off
+	persist_config off
+	auto_https disable_redirects
+	local_certs
+	skip_install_trust
+}
+
+{$IMW_DEV_ORIGIN:http://127.0.0.1:8081} {
+	bind 127.0.0.1
+
+	@ionic path /im /im/*
+	handle @ionic {
+		reverse_proxy 127.0.0.1:{$IMW_DEV_VITE_PORT:5174}
+	}
+
+	handle {
+		reverse_proxy 127.0.0.1:{$IMW_DEV_BACKEND_PORT:5000}
+	}
+}

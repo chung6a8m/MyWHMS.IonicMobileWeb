@@ -22,12 +22,18 @@ export class SessionCoordinator {
   private lastContext?: MobileBootstrapV1;
   private generation = 0;
   private request?: Promise<void>;
+  private checkAbort?: AbortController;
+  private everReady = false;
   private suspended = false;
   private readonly listeners = new Set<() => void>();
 
   constructor(private readonly port: ContextPort) {}
 
   getSnapshot = () => this.snapshot;
+
+  hasVerifiedContext() {
+    return this.everReady;
+  }
 
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
@@ -48,8 +54,15 @@ export class SessionCoordinator {
   invalidate(reason: InvalidationReason) {
     this.suspended = reason === 'hidden' || reason === 'pagehide';
     this.generation++;
+    this.checkAbort?.abort();
+    this.checkAbort = undefined;
     this.request = undefined;
     this.publish({ phase: 'masked', token: null, context: null });
+  }
+
+  rejectContext(code: 'NotLoggedIn' | 'AccountInactive') {
+    this.invalidate(code === 'NotLoggedIn' ? 'expired' : 'changed');
+    this.publish({ phase: 'blocked', token: null, context: null, code });
   }
 
   resume() {
@@ -62,9 +75,11 @@ export class SessionCoordinator {
     if (this.request) return this.request;
     const generation = this.generation;
     const expectedAccount = this.lastContext?.UserId;
+    const checkAbort = new AbortController();
+    this.checkAbort = checkAbort;
     const check = async () => {
       try {
-        const context = await this.port.check(expectedAccount);
+        const context = await this.port.check(expectedAccount, checkAbort.signal);
         if (generation !== this.generation) return;
         if (expectedAccount && expectedAccount !== context.UserId) throw new GatewayError('AccountChanged', true);
         this.accept(context);
@@ -77,7 +92,7 @@ export class SessionCoordinator {
         if (code !== 'AccountChanged') return;
         this.lastContext = undefined;
         try {
-          const context = await this.port.check();
+          const context = await this.port.check(undefined, checkAbort.signal);
           if (this.generation === recoveryGeneration) this.accept(context);
         } catch (recoveryError) {
           if (this.generation !== recoveryGeneration) return;
@@ -91,7 +106,10 @@ export class SessionCoordinator {
       }
     };
     const request: Promise<void> = Promise.resolve().then(check).finally(() => {
-      if (this.request === request) this.request = undefined;
+      if (this.request === request) {
+        this.request = undefined;
+        this.checkAbort = undefined;
+      }
     });
     this.request = request;
     return request;
@@ -99,6 +117,7 @@ export class SessionCoordinator {
 
   private accept(context: MobileBootstrapV1) {
     if (this.lastContext && scopeKey(this.lastContext) !== scopeKey(context)) this.generation++;
+    this.everReady = true;
     this.lastContext = context;
     this.publish({ phase: 'ready', token: { accountId: context.UserId, generation: this.generation }, context });
   }

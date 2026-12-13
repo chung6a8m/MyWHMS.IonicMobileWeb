@@ -17,15 +17,13 @@ test('direct demo navigation stays under /im and identifies synthetic data', asy
   await expect(page.getByRole('button', { name: 'Chọn khách hàng' })).toBeVisible();
 });
 
-test('live foundation is disconnected and issues no MyWHMS requests', async ({ page }) => {
-  const backendRequests: string[] = [];
-  page.on('request', (request) => {
-    const path = new URL(request.url()).pathname;
-    if (/^\/(Services|Account)\//.test(path)) backendRequests.push(path);
-  });
+test('live failure keeps the session blocked without loading demo data', async ({ page }) => {
+  const bootstrap = page.waitForRequest('**/Services/Mobile/V1/Bootstrap');
+  await page.route('**/Services/Mobile/V1/Bootstrap', (route) => route.fulfill({ status: 502, body: 'Bad gateway' }));
 
   await page.goto('http://127.0.0.1:5175/im/');
-  await expect(page.getByText('Chưa kết nối backend')).toBeVisible();
+  expect((await bootstrap).method()).toBe('GET');
+  await expect(page.getByText('Không thể xác minh phiên.')).toBeVisible();
   await expect(page.getByText('Dữ liệu mô phỏng — không lưu vào MyWHMS')).toHaveCount(0);
-  expect(backendRequests).toEqual([]);
+  await expect(page.getByRole('heading', { name: 'Đơn bán hàng' })).toHaveCount(0);
 });

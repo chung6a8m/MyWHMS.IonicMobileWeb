@@ -2,7 +2,7 @@ import { IonBadge, IonButton, IonContent, IonPage, IonSpinner, useIonViewWillEnt
 import { useQuery } from '@tanstack/react-query';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { salesOrdersPath } from '../app/navigation';
-import { canUseSalesDraft, salesKey, useRouteServices } from '../app/route-services';
+import { canUseSalesDraft, readErrorMessage, salesKey, useRouteServices } from '../app/route-services';
 import { SalesDraftEditor } from '../features/sales/SalesDraftEditor';
 import type { OrderView } from '../shared/api/contracts';
 import { OrderState } from '../shared/ui/OrderState';
@@ -12,7 +12,7 @@ function orderIdValid(id: string) {
   return /^[1-9][0-9]{0,18}$/.test(id) && BigInt(id) <= 9223372036854775807n;
 }
 
-function ReadOnlyOrder({ order }: { order: OrderView }) {
+function ReadOnlyOrder({ order, explainUnsupported }: { order: OrderView; explainUnsupported: boolean }) {
   const { messages } = useRouteServices();
   const document = order.document;
   return (
@@ -23,7 +23,7 @@ function ReadOnlyOrder({ order }: { order: OrderView }) {
       </div>
       <p>
         <strong>{messages.readonly}</strong>
-        {!order.supported && <> · {messages.unsupported}</>}
+        {explainUnsupported && <> · {messages.unsupported}</>}
       </p>
       <dl className="imw-card imw-panel imw-order-detail">
         <div><dt>{messages.customer}</dt><dd>{order.customerName}</dd></div>
@@ -45,7 +45,7 @@ function ReadOnlyOrder({ order }: { order: OrderView }) {
 }
 
 export function SalesOrderDetailPage() {
-  const { messages, context, generation, gateway } = useRouteServices();
+  const { messages, context, generation, gateway, allowWrites } = useRouteServices();
   const { orderId = '' } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
@@ -54,7 +54,7 @@ export function SalesOrderDetailPage() {
   const order = useQuery({
     queryKey: [...salesKey(context, generation), 'order', orderId, context.Warehouses.map(item => item.Id)],
     enabled: valid && canRead,
-    queryFn: () => gateway.retrieveOrder(orderId),
+    queryFn: ({ signal }) => gateway.retrieveOrder(orderId, signal),
     retry: false,
   });
   const refresh = order.refetch;
@@ -66,7 +66,8 @@ export function SalesOrderDetailPage() {
     ? order.data
     : undefined;
   const saved = location.state?.saved === true;
-  if (visibleOrder?.supported && canUseSalesDraft(context) && context.Capabilities.CanUpdateSalesDraft) {
+  const mayUpdate = allowWrites && canUseSalesDraft(context) && context.Capabilities.CanUpdateSalesDraft;
+  if (mayUpdate && visibleOrder?.supported) {
     return <SalesDraftEditor key={orderId} draftKey={`existing:${orderId}`} order={visibleOrder} initiallySaved={saved} />;
   }
   return (
@@ -80,11 +81,11 @@ export function SalesOrderDetailPage() {
           {valid && canRead && order.isPending && <p className="imw-status" role="status"><IonSpinner aria-hidden="true" /> {messages.loading}</p>}
           {valid && canRead && (order.isError || (order.isSuccess && !visibleOrder)) && (
             <div className="imw-notice" role="alert">
-              <p>{messages.readFailed}</p>
+              <p>{order.isError ? readErrorMessage(order.error, messages) : messages.unavailableDocument}</p>
               <IonButton fill="outline" onClick={() => void refresh()}>{messages.retryRead}</IonButton>
             </div>
           )}
-          {visibleOrder && <ReadOnlyOrder order={visibleOrder} />}
+          {visibleOrder && <ReadOnlyOrder order={visibleOrder} explainUnsupported={mayUpdate && !visibleOrder.supported} />}
         </main>
       </IonContent>
     </IonPage>

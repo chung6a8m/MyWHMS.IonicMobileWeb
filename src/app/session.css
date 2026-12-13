@@ -15,7 +15,8 @@ html[data-imw-masked] ion-toast,
   flex: 1;
 }
 
-.imw-demo {
+.imw-demo,
+.imw-live {
   display: flex;
   flex-direction: column;
   block-size: 100%;
@@ -27,4 +28,11 @@ html[data-imw-masked] ion-toast,
   flex: 1;
   text-align: center;
   padding: 1rem;
+}
+
+.imw-session-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  justify-content: center;
 }

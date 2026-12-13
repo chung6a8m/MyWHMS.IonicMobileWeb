@@ -1,15 +1,15 @@
 import { IonButton, IonButtons, IonContent, IonFooter, IonHeader, IonInput, IonModal, IonSpinner, IonTitle, IonToolbar } from '@ionic/react';
 import { useQuery } from '@tanstack/react-query';
 import { useRef, useState, type RefObject } from 'react';
-import { salesKey, useRouteServices } from '../../app/route-services';
-import type { CustomerOption, ProductOption } from '../../shared/api/gateway';
+import { readErrorMessage, salesKey, useRouteServices } from '../../app/route-services';
+import type { CustomerOption, Page, ProductOption } from '../../shared/api/gateway';
 
 type LookupProps = {
   modalRef: RefObject<HTMLIonModalElement | null>;
   onDismiss: () => void;
 } & (
-  | { kind: 'customer'; onPick: (option: CustomerOption) => void }
-  | { kind: 'product'; onPick: (option: ProductOption) => void }
+  | { kind: 'customer'; onPick?: (option: CustomerOption) => void }
+  | { kind: 'product'; onPick?: (option: ProductOption) => void }
 );
 
 type Choice = CustomerOption | ProductOption;
@@ -17,26 +17,25 @@ const pageSize = 20;
 
 export function LookupModal(props: LookupProps) {
   const { messages, context, generation, gateway } = useRouteServices();
-  const title = props.kind === 'customer' ? messages.chooseCustomer : messages.chooseProduct;
+  const title = props.kind === 'customer'
+    ? props.onPick ? messages.chooseCustomer : messages.customerCatalog
+    : props.onPick ? messages.chooseProduct : messages.productCatalog;
   const search = useRef<HTMLIonInputElement>(null);
   const [text, setText] = useState('');
   const [page, setPage] = useState(0);
-  const options = useQuery({
+  const options = useQuery<Page<Choice>>({
     queryKey: [...salesKey(context, generation), 'lookup', props.kind, text, page],
-    queryFn: async () => {
-      const result = await (props.kind === 'customer'
-        ? gateway.listCustomers(text, page * pageSize, pageSize)
-        : gateway.listProducts(text, page * pageSize, pageSize));
-      return { items: result.items as Choice[], total: result.total };
-    },
+    queryFn: ({ signal }) => props.kind === 'customer'
+      ? gateway.listCustomers(text, page * pageSize, pageSize, signal)
+      : gateway.listProducts(text, page * pageSize, pageSize, signal),
     retry: false,
   });
   const close = () => void props.modalRef.current?.dismiss();
   const pick = (option: Choice) => {
     if (props.kind === 'customer') {
-      props.onPick(option);
+      props.onPick?.(option);
     } else if ('physical' in option && option.physical) {
-      props.onPick(option);
+      props.onPick?.(option);
     }
     close();
   };
@@ -78,7 +77,7 @@ export function LookupModal(props: LookupProps) {
           {options.isPending && <p className="imw-status" role="status"><IonSpinner aria-hidden="true" /> {messages.loading}</p>}
           {options.isError && (
             <div role="alert">
-              <p>{messages.readFailed}</p>
+              <p>{readErrorMessage(options.error, messages)}</p>
               <IonButton fill="outline" onClick={() => void options.refetch()}>{messages.retryRead}</IonButton>
             </div>
           )}
@@ -86,16 +85,23 @@ export function LookupModal(props: LookupProps) {
           {options.isSuccess && (
             <ul className="imw-lookup-list">
               {options.data.items.map(option => {
-                const disabled = 'physical' in option && !option.physical;
+                const disabled = Boolean(props.onPick) && 'physical' in option && !option.physical;
+                const info = (
+                  <>
+                    <strong>{option.name}</strong>
+                    {option.number && <span>{option.number}</span>}
+                    {'physical' in option && (
+                      <span>{disabled ? messages.unavailableProduct : option.unitName}</span>
+                    )}
+                  </>
+                );
                 return (
                   <li key={option.id}>
-                    <button type="button" disabled={disabled} onClick={() => pick(option)}>
-                      <strong>{option.name}</strong>
-                      {option.number && <span>{option.number}</span>}
-                      {'physical' in option && (
-                        <span>{disabled ? messages.unavailableProduct : option.unitName}</span>
-                      )}
-                    </button>
+                    {props.onPick ? (
+                      <button type="button" disabled={disabled} onClick={() => pick(option)}>{info}</button>
+                    ) : (
+                      <div className="imw-lookup-readonly">{info}</div>
+                    )}
                   </li>
                 );
               })}

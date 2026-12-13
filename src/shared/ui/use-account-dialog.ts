@@ -2,9 +2,7 @@ import { useIonViewWillLeave } from '@ionic/react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 
-type Dialog = 'customer' | 'product' | 'leave' | 'discard';
-
-export function useEditorDialog() {
+export function useAccountDialog<Dialog extends string>() {
   const [dialog, setDialog] = useState<Dialog>();
   const navigate = useNavigate();
   const location = useLocation();
