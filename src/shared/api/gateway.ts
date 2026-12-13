@@ -2,6 +2,9 @@ import type { CustomerOption, MobileBootstrapV1, OrderView, Page, ProductOption,
 
 export type { CustomerOption, OrderView, Page, ProductOption } from './contracts';
 
+export type LoginCredentials = { Username: string; Password: string };
+export const salesWriteTimeoutMs = 30_000;
+
 export interface ContextPort {
   check(expectedAccountId?: string, signal?: AbortSignal): Promise<MobileBootstrapV1>;
 }

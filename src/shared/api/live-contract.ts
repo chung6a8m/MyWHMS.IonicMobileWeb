@@ -1,8 +1,8 @@
 import type {
-  CustomerOption, MobileBootstrapV1, OrderView, Page, ProductOption, SalesDocumentResponse, SalesOrderLineRequest,
+  CustomerOption, MobileBootstrapV1, OrderView, Page, ProductOption, SalesDocumentResponse, SalesOrderLineRequest, SalesOrderSaveRequest,
 } from './contracts';
 import { GatewayError } from './gateway';
-import { isCalendarDate, isPositiveInt32, isPositiveInt64, parseDecimalInput } from './validation';
+import { buildSaveRequest, isCalendarDate, isPositiveInt32, isPositiveInt64, isSalesDocumentResponse, parseDecimalInput } from './validation';
 
 type RecordValue = Record<string, unknown>;
 
@@ -92,6 +92,36 @@ export function decodeBootstrap(value: unknown): MobileBootstrapV1 {
     IssuedUtc: sessionTime(wire.IssuedUtc),
     ExpiresUtc: sessionTime(wire.ExpiresUtc),
   };
+}
+
+export function decodeSessionStatus(value: unknown) {
+  const { UserId, AccountInactive } = object(value);
+  return { UserId: UserId === '' || UserId === null ? null : documentId(UserId), AccountInactive: boolean(AccountInactive) };
+}
+
+export function prepareDraftRequest(request: SalesOrderSaveRequest) {
+  const invalidRequest = () => new GatewayError('InvalidRequest', true);
+  const { Id, Revision, Lines, OrderDate } = request;
+  if ((Id === undefined) !== (Revision === undefined) || !Array.isArray(Lines) || typeof OrderDate !== 'string') {
+    throw invalidRequest();
+  }
+  if (Lines.some((line) => !line || typeof line.LineId !== 'string' ||
+      typeof line.Quantity !== 'string' || typeof line.UnitPrice !== 'string' ||
+      line.Quantity.includes(',') || line.UnitPrice.includes(','))) throw invalidRequest();
+
+  const existing = Id !== undefined && Revision !== undefined ? { id: Id, revision: Revision } : undefined;
+  const validated = buildSaveRequest(request, existing);
+  if (!validated.ok || Id?.startsWith('0') || Revision?.startsWith('0')) throw invalidRequest();
+
+  const expectedRevision = Revision === undefined ? '1' : (BigInt(Revision) + 1n).toString();
+  if (!isPositiveInt64(expectedRevision)) throw new GatewayError('SalesOrderRevisionConflict', true);
+  return { body: validated.value, expectedRevision };
+}
+
+export function decodeDraftAck(value: unknown, id: string | undefined, expectedRevision: string): SalesDocumentResponse {
+  if (!isSalesDocumentResponse(value) || value.State !== 1 || value.Id.startsWith('0') ||
+      (id !== undefined && value.Id !== id) || value.Revision !== expectedRevision) throw new GatewayError('OutcomeUnknown');
+  return { Id: value.Id, Revision: value.Revision, State: value.State };
 }
 
 export function decodePage<T>(value: unknown, take: number, parse: (row: unknown) => T): Page<T> {

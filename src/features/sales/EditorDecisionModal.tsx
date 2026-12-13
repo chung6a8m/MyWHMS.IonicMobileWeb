@@ -3,16 +3,17 @@ import type { RefObject } from 'react';
 import { useRouteServices } from '../../app/route-services';
 
 type Props = {
-  discardOnly: boolean;
+  decision: 'discard' | 'leave' | 'adopt';
   modalRef: RefObject<HTMLIonModalElement | null>;
   onDismiss: () => void;
   onKeep?: () => void;
-  onDiscard: () => void;
+  onConfirm: () => void;
 };
 
-export function EditorDecisionModal({ discardOnly, modalRef, onDismiss, onKeep, onDiscard }: Props) {
+export function EditorDecisionModal({ decision, modalRef, onDismiss, onKeep, onConfirm }: Props) {
   const { messages } = useRouteServices();
-  const title = discardOnly ? messages.discard : messages.leavePrompt;
+  const title = decision === 'adopt' ? messages.adopt : decision === 'discard' ? messages.discard : messages.leavePrompt;
+  const prompt = decision === 'adopt' ? messages.adoptPrompt : decision === 'discard' ? messages.discardPrompt : messages.limits;
   return (
     <IonModal
       aria-label={title}
@@ -26,11 +27,13 @@ export function EditorDecisionModal({ discardOnly, modalRef, onDismiss, onKeep, 
       </IonHeader>
       <IonContent>
         <div className="imw-content">
-          <p>{discardOnly ? messages.discardPrompt : messages.limits}</p>
+          <p>{prompt}</p>
           <div className="imw-decision-actions">
             <IonButton onClick={() => void modalRef.current?.dismiss()}>{messages.stay}</IonButton>
             {onKeep && <IonButton fill="outline" onClick={onKeep}>{messages.leave}</IonButton>}
-            <IonButton color="danger" fill="outline" onClick={onDiscard}>{messages.discard}</IonButton>
+            <IonButton color="danger" fill="outline" onClick={onConfirm}>
+              {decision === 'adopt' ? messages.adoptConfirm : messages.discard}
+            </IonButton>
           </div>
         </div>
       </IonContent>

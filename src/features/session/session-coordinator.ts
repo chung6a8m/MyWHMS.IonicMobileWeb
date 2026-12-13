@@ -2,6 +2,7 @@ import type { MobileBootstrapV1 } from '../../shared/api/contracts';
 import { GatewayError, type ContextPort } from '../../shared/api/gateway';
 
 export type ContextToken = { accountId: string; generation: number };
+export type SessionOwner = Readonly<{ accountId: string; username: string }>;
 type InvalidationReason = 'hidden' | 'pagehide' | 'changed' | 'expired';
 
 export type SessionSnapshot =
@@ -33,6 +34,11 @@ export class SessionCoordinator {
 
   hasVerifiedContext() {
     return this.everReady;
+  }
+
+  getRecoveryOwner(): SessionOwner | undefined {
+    if (!this.lastContext) return undefined;
+    return { accountId: this.lastContext.UserId, username: this.lastContext.Username };
   }
 
   subscribe = (listener: () => void) => {

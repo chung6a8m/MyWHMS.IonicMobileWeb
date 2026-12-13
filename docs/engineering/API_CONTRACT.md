@@ -1,6 +1,6 @@
 # API contract cho IonicMobileWeb
 
-Đối chiếu backend **`03f70f882282daaafd5065207a0a6017d27d3df5`** ngày **2026-12-14**, theo [Backend baseline](BACKEND_BASELINE.md). `mobile-v1` đã triển khai trong MyWHMS; client Ionic chưa có adapter hoặc execution evidence. Tài liệu MobileWeb cũ được dùng làm bản đồ contract, không chuyển các ca PASS của nó sang client này.
+Đối chiếu backend **`03f70f882282daaafd5065207a0a6017d27d3df5`** ngày **2026-12-14**, theo [Backend baseline](BACKEND_BASELINE.md). Adapter Ionic triển khai `mobile-v1` với bằng chứng đọc tại [IMW-01B](../acceptance/IMW-01B.md) và Draft tại [IMW-01C](../acceptance/IMW-01C.md).
 
 ## 1. Transport chung
 

@@ -1,13 +1,12 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
-import { connect as tlsConnect } from 'node:tls';
-import { chromium, expect } from '@playwright/test';
+import { expect } from '@playwright/test';
+import {
+  bootstrapPath, browserRequest, login, loopback, openChromium, pathname, reportFailure, salesPath, verifiedTlsLeaf,
+} from '../trial-browser.mjs';
 
-const bootstrapPath = '/Services/Mobile/V1/Bootstrap';
-const salesPath = '/Services/Sales/SalesOrder';
 const html = { Accept: 'text/html' };
 const javascript = /(?:java|ecma)script/i;
 
@@ -21,14 +20,6 @@ function fixture(role, defaultUser, defaultWarehouse) {
   assert.ok(orderId && /^[1-9]\d{0,18}$/.test(orderId), `Provide ${key}ORDER_ID as a positive decimal ID.`);
   assert.ok(Number.isInteger(warehouse) && warehouse > 0, `Provide ${key}WAREHOUSE as a positive integer.`);
   return { username, password, orderId, warehouse };
-}
-
-function loopback(origin, secure) {
-  const url = new URL(origin);
-  assert.equal(url.hostname, '127.0.0.1', 'Use the isolated loopback test server.');
-  assert.equal(url.protocol, secure ? 'https:' : 'http:');
-  assert.equal(url.href, `${url.origin}/`);
-  return url.origin;
 }
 
 function localRequest(origin, path, { method = 'GET', headers = {}, ca } = {}) {
@@ -46,21 +37,6 @@ function localRequest(origin, path, { method = 'GET', headers = {}, ca } = {}) {
     request.setTimeout(15_000, () => request.destroy(new Error(`Loopback response timed out for ${path}`)));
     request.on('error', reject);
     request.end();
-  });
-}
-
-function verifiedTlsLeaf(origin, ca) {
-  const target = new URL(origin);
-  return new Promise((resolve, reject) => {
-    // A dedicated handshake avoids losing peer certificate metadata on resumed HTTP sockets.
-    const socket = tlsConnect({ host: target.hostname, port: Number(target.port || 443), ca, rejectUnauthorized: true }, () => {
-      const certificate = socket.getPeerX509Certificate();
-      if (socket.authorized && certificate) resolve(certificate);
-      else reject(new Error('Verified TLS connection did not provide a peer certificate.'));
-      socket.end();
-    });
-    socket.setTimeout(10_000, () => socket.destroy(new Error('Local TLS handshake timed out.')));
-    socket.once('error', reject);
   });
 }
 
@@ -121,14 +97,6 @@ async function checkRoutes(origin, ca) {
   console.log(`PASS IMW-ROUTE-01 ${origin}: redirect/query, document-only fallback, assets, MVC, anonymous JSON 401`);
 }
 
-const pathname = (url) => new URL(url).pathname;
-
-async function login(page, account) {
-  await page.locator('input[name="Username"]').fill(account.username);
-  await page.locator('input[name="Password"]').fill(account.password);
-  await page.locator('#LoginPanel button[type="submit"]').click();
-}
-
 async function credentials(context, origin, secure) {
   const cookies = await context.cookies(origin);
   const auth = cookies.find(({ name }) => name === '.AspNetAuth');
@@ -143,19 +111,6 @@ async function credentials(context, origin, secure) {
     assert.equal(cookie.secure, secure);
   }
   return csrf.value;
-}
-
-function browserRequest(page, path, headers = {}, data) {
-  return page.evaluate(async ({ path, headers, data }) => {
-    const response = await fetch(path, {
-      method: data === undefined ? 'GET' : 'POST',
-      headers: { ...headers, ...(data === undefined ? {} : { 'Content-Type': 'application/json' }) },
-      body: data === undefined ? undefined : JSON.stringify(data),
-      credentials: 'same-origin',
-      cache: 'no-store',
-    });
-    return { status: response.status, value: await response.json() };
-  }, { path, headers, data });
 }
 
 async function writerReads(page, context, origin, account, secure) {
@@ -198,11 +153,11 @@ async function writerReads(page, context, origin, account, secure) {
     assert.match(line.LineId, /^\d+$/);
     assert.match(line.Quantity, /^\d+\.\d{6}$/);
     assert.match(line.UnitPrice, /^\d+\.\d{6}$/);
-    await expect(page.getByText(`${line.Quantity} ${line.UnitName} × ${line.UnitPrice}`, { exact: true })).toBeVisible();
+    await expect(page.getByRole('textbox', { name: `Số lượng dòng ${line.LineId}`, exact: true })).toHaveValue(line.Quantity);
+    await expect(page.getByRole('textbox', { name: `Đơn giá dòng ${line.LineId}`, exact: true })).toHaveValue(line.UnitPrice);
   }
   await expect(page.getByRole('heading', { name: 'Chi tiết đơn' })).toBeVisible();
-  await expect(page.getByText('Chỉ xem', { exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Lưu nháp' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Lưu nháp' })).toBeVisible();
 
   const csrf = await credentials(context, origin, secure);
   const headers = await orderResponse.request().allHeaders();
@@ -230,7 +185,7 @@ async function accountChange(page, context, origin, writer, reader, writerNumber
   await expect(page.getByRole('heading', { name: 'Đơn bán hàng' })).toBeVisible();
   const writerCard = page.getByRole('button').filter({ hasText: writerNumber });
   await expect(writerCard).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Tạo đơn nháp' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Tạo đơn nháp' })).toBeVisible();
 
   await page.getByRole('button', { name: 'Danh mục khách hàng' }).click();
   const customers = page.getByRole('dialog', { name: 'Danh mục khách hàng' });
@@ -249,6 +204,7 @@ async function accountChange(page, context, origin, writer, reader, writerNumber
   await login(other, reader);
   await expect(other.getByRole('heading', { name: 'Chi tiết đơn' })).toBeVisible();
   await expect(other.getByText('Chỉ xem', { exact: true })).toBeVisible();
+  await expect(other.getByRole('button', { name: 'Lưu nháp' })).toHaveCount(0);
   await page.bringToFront();
   const readerSession = await browserRequest(other, bootstrapPath);
   assert.equal(readerSession.status, 200);
@@ -282,7 +238,7 @@ async function accountChange(page, context, origin, writer, reader, writerNumber
   await other.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   const anonymous = await lostSession;
   assert.equal(anonymous.headers()['x-mywhms-session-error'], 'NotLoggedIn');
-  await expect(other.getByRole('button', { name: 'Đăng nhập lại' }).or(other.getByRole('link', { name: 'Đăng nhập lại' }))).toBeVisible();
+  await expect(other.getByRole('button', { name: 'Đăng nhập lại trong tab' })).toBeVisible();
   await expect(other.getByText('Chỉ xem', { exact: true })).toHaveCount(0);
   console.log('PASS IMW-G03: deleting the isolated browser auth cookie causes actual 401 and masks the reader view');
   await other.close();
@@ -364,9 +320,7 @@ async function warehouseRevocation(readerPage, context, origin, reader, readerId
 async function browserSmoke(origin, certificate, writer, reader, full) {
   const secure = origin.startsWith('https:');
   assert.ok(!secure || certificate, 'The TLS host must first pass certificate validation against the trial CA.');
-  const spki = certificate?.publicKey.export({ type: 'spki', format: 'der' });
-  const pin = spki && createHash('sha256').update(spki).digest('base64');
-  const browser = await chromium.launch({ channel: 'chromium', args: pin ? [`--ignore-certificate-errors-spki-list=${pin}`] : [] });
+  const browser = await openChromium(certificate);
   try {
     console.log(`Chromium ${browser.version()} at ${origin}`);
     const context = await browser.newContext({ baseURL: origin, viewport: { width: 390, height: 844 }, hasTouch: true });
@@ -381,7 +335,7 @@ async function browserSmoke(origin, certificate, writer, reader, full) {
     });
     const number = await writerReads(page, context, origin, writer, secure);
     if (full) await accountChange(page, context, origin, writer, reader, number, process.env.IMW01B_ADMIN_PASSWORD);
-    assert.deepEqual(clientWrites, [], 'The live IMW-01B UI must never send a sales mutation.');
+    assert.deepEqual(clientWrites, [], 'These live read flows must not send a sales mutation.');
     if (secure) console.log('PASS IMW-TLS-01: Node verified the local CA and hostname; Chromium pinned the leaf; HTTPS cookies Secure.');
   } finally {
     await browser.close();
@@ -416,11 +370,5 @@ async function main() {
   }
 }
 
-main().catch((error) => {
-  let message = error instanceof Error ? error.stack ?? error.message : String(error);
-  for (const secret of [process.env.IMW01B_WRITER_PASSWORD, process.env.IMW01B_READER_PASSWORD, process.env.IMW01B_ADMIN_PASSWORD]) {
-    if (secret) message = message.replaceAll(secret, '[redacted]');
-  }
-  console.error(message);
-  process.exitCode = 1;
-});
+main().catch((error) => reportFailure(error, [process.env.IMW01B_WRITER_PASSWORD,
+  process.env.IMW01B_READER_PASSWORD, process.env.IMW01B_ADMIN_PASSWORD]));

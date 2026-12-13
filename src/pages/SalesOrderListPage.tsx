@@ -15,7 +15,7 @@ import { useAccountDialog } from '../shared/ui/use-account-dialog';
 const pageSize = 20;
 
 export function SalesOrderListPage() {
-  const { context, gateway, generation, messages, allowWrites } = useRouteServices();
+  const { context, gateway, generation, messages, allowWrites, showCatalog } = useRouteServices();
   const navigate = useNavigate();
   const [selectedWarehouse, setSelectedWarehouse] = useState<number>();
   const [filter, setFilter] = useState('');
@@ -23,7 +23,7 @@ export function SalesOrderListPage() {
   const catalog = useAccountDialog<'customer' | 'product'>();
   const warehouse = context.Warehouses.find(item => item.Id === selectedWarehouse) ?? context.Warehouses[0];
   const canRead = context.Capabilities.CanReadSalesDrafts && warehouse !== undefined;
-  const canReadCatalog = !allowWrites && context.Permissions.includes('MasterData:Read');
+  const canReadCatalog = showCatalog && context.Permissions.includes('MasterData:Read');
   const orders = useQuery({
     queryKey: [...salesKey(context, generation), 'orders', warehouse?.Id, filter, page],
     enabled: canRead,

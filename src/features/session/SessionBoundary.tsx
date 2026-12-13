@@ -12,7 +12,7 @@ type Props = {
   queryClient: QueryClient;
   drafts: DraftStore;
   children: (ready: ReadySession) => ReactNode;
-  renderBlocked?: (code: string | undefined, recheck: () => void) => ReactNode;
+  renderBlocked?: (code: string | undefined, recheck: () => Promise<void>) => ReactNode;
 };
 
 function retireAccountOverlays() {
@@ -88,7 +88,7 @@ export function SessionBoundary({ session, queryClient, drafts, children, render
   }
 
   if (snapshot.phase === 'blocked') {
-    if (renderBlocked) return renderBlocked(snapshot.code, () => { void session.resume(); });
+    if (renderBlocked) return renderBlocked(snapshot.code, () => session.resume());
     return (
       <div className="imw-session-status" role="status">
         <p>{snapshot.code === 'NotLoggedIn' ? 'Phiên đăng nhập đã hết.' : 'Không thể xác minh phiên.'}</p>

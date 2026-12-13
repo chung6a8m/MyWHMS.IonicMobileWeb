@@ -86,7 +86,13 @@ export default function LiveApp() {
           queryClient={queryClient}
           drafts={drafts}
           renderBlocked={(code, recheck) => (
-            <LiveSessionBlock code={code} initialSession={!session.hasVerifiedContext()} recheck={recheck} />
+            <LiveSessionBlock
+              code={code}
+              initialSession={!session.hasVerifiedContext()}
+              owner={session.getRecoveryOwner()}
+              recheck={recheck}
+              reauthenticate={live.reauthenticate}
+            />
           )}
         >
           {({ context, token }) => (
@@ -112,7 +118,7 @@ export default function LiveApp() {
                 drafts={drafts}
                 operations={operations}
                 save={save}
-                allowWrites={false}
+                showCatalog
               />
             </>
           )}
