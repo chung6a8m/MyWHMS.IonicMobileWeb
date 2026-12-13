@@ -1,6 +1,9 @@
-import type { CustomerOption, MobileBootstrapV1, OrderView, Page, ProductOption, SalesDocumentResponse, SalesOrderSaveRequest } from './contracts';
+import type {
+  CustomerOption, MobileBootstrapV1, OrderView, Page, ProductOption, SalesDocumentResponse, SalesOrderAction,
+  SalesOrderActionRequest, SalesOrderSaveRequest,
+} from './contracts';
 
-export type { CustomerOption, OrderView, Page, ProductOption } from './contracts';
+export type { CustomerOption, OrderView, Page, ProductOption, SalesOrderAction, SalesOrderActionRequest } from './contracts';
 
 export type LoginCredentials = { Username: string; Password: string };
 export const salesWriteTimeoutMs = 30_000;
@@ -15,6 +18,7 @@ export interface SalesGateway {
   listCustomers(text: string, skip: number, take: number, signal?: AbortSignal): Promise<Page<CustomerOption>>;
   listProducts(text: string, skip: number, take: number, signal?: AbortSignal): Promise<Page<ProductOption>>;
   saveDraft(request: SalesOrderSaveRequest): Promise<SalesDocumentResponse>;
+  transitionOrder?(action: SalesOrderAction, request: SalesOrderActionRequest): Promise<SalesDocumentResponse>;
 }
 
 export class GatewayError extends Error {

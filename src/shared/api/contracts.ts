@@ -39,6 +39,10 @@ export type SalesDocumentResponse = {
   State: 1 | 2 | 3 | 4;
 };
 
+export type SalesOrderAction = 'Confirm' | 'Cancel' | 'Close';
+
+export type SalesOrderActionRequest = { Id: string; Revision: string };
+
 export type DraftLineInput = Omit<SalesOrderLineRequest, 'ProductId' | 'UnitMeasureId'> & {
   ProductId: number | null;
   UnitMeasureId: number | null;
@@ -61,6 +65,7 @@ export type OrderView = {
   total: string | null;
   hasOpenDeliveries: boolean;
   supported: boolean;
+  lifecycleSupported?: boolean;
 };
 
 export type CustomerOption = { id: number; number: string; name: string };

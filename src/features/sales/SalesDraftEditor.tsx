@@ -15,6 +15,7 @@ import { PageHeader } from '../../shared/ui/PageHeader';
 import { LookupModal } from '../lookups/LookupModal';
 import type { DraftRecord } from './draft-store';
 import { EditorDecisionModal } from './EditorDecisionModal';
+import { OrderLifecycleControls, useLifecycleWriteLock } from './OrderLifecycleControls';
 import { useAccountDialog } from '../../shared/ui/use-account-dialog';
 
 type Props = { draftKey: string; order?: OrderView; initiallySaved?: boolean };
@@ -92,11 +93,12 @@ export function SalesDraftEditor({ draftKey, order, initiallySaved }: Props) {
     .every(id => context.Warehouses.some(item => item.Id === id))
     && (order ? context.Capabilities.CanUpdateSalesDraft : context.Capabilities.CanCreateSalesDraft);
   const hasPending = operation?.state === 'pending';
+  const lifecycleLocked = useLifecycleWriteLock(order?.document.Id);
   const unknown = canEdit && operation?.state === 'unknown';
   const unhydrated = canEdit && operation?.state === 'acknowledged' && !operation.hydrated;
   const conflict = canEdit && operation?.state === 'rejected' && operation.request.Id !== undefined
     && operation.code === 'SalesOrderRevisionConflict';
-  const locked = !canEdit || hasPending || unknown || unhydrated || conflict;
+  const locked = !canEdit || hasPending || unknown || unhydrated || conflict || lifecycleLocked;
   const title = order ? messages.detail : messages.newDraft;
   const pendingRevision = operation?.request.Revision;
   const serverAdvanced = serverCopy && pendingRevision
@@ -355,6 +357,7 @@ export function SalesDraftEditor({ draftKey, order, initiallySaved }: Props) {
               )}
             </section>
           )}
+          {order && <OrderLifecycleControls order={order} />}
           {canEdit && (
             <>
               {serverCopy && <h2 className="imw-section-heading">{messages.localInput}</h2>}

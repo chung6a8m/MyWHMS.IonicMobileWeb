@@ -54,6 +54,7 @@ export class SaveController {
     private readonly online: () => boolean = () => navigator.onLine,
     private readonly timeoutMs = salesWriteTimeoutMs,
     private readonly verifyRelease?: () => Promise<boolean>,
+    private readonly lifecycleBlocks?: (ownerId: string, orderId: string) => boolean,
   ) {}
 
   getErrors(ownerId: string, key: string) {
@@ -63,7 +64,8 @@ export class SaveController {
   async save(ownerId: string, key: string): Promise<SaveResult> {
     const current = this.session.getSnapshot();
     const draft = this.drafts.get(ownerId, key);
-    if (current.phase !== 'ready' || current.token.accountId !== ownerId || !draft || !this.online()) {
+    if (current.phase !== 'ready' || current.token.accountId !== ownerId || !draft || !this.online()
+      || (draft.id && this.lifecycleBlocks?.(ownerId, draft.id))) {
       return 'blocked';
     }
     const errorKey = JSON.stringify([ownerId, key]);
