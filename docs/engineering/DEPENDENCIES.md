@@ -1,6 +1,6 @@
 # Dependencies và qualification Node 26
 
-Khảo sát **2026-12-14**. Các version dưới đây là **ứng viên được đối chiếu nguồn chính thức**, chưa được cài/chạy trên laptop trong IMW-00. Không gọi việc thỏa peer/engine range là runtime PASS. Lockfile ứng dụng sẽ được tạo ở IMW-01A.
+Khảo sát **2026-12-14**. Bảng ghi các ứng viên xuất phát từ IMW-00. `package.json` và `package-lock.json` là nguồn của graph thực tế từ IMW-01A. Editor dùng DraftStore làm chủ sở hữu input duy nhất và kiểm tra wire validation bằng TypeScript; React Hook Form và Zod chưa vào graph IMW-01A.
 
 ## 1. Bộ phiên bản ứng viên
 
@@ -26,7 +26,7 @@ Nguồn version React/Query/form/test ở [package.json MobileWeb đã pin][sour
 
 Ở IMW-01A, `package.json` đặt `private: true`, `type: module`, `packageManager: npm@11.21.3`, engines exact `node: 26.15.0`, `npm: 11.21.3`; `.npmrc` dùng `engine-strict=true`, `save-exact=true`. Direct dependencies pin exact, `package-lock.json` được commit, CI dùng cùng `.node-version` và `npm ci`. Transitives được khóa bằng lockfile, không tự thêm overrides để che xung đột.
 
-Tài liệu hiện chỉ có `.node-version`; các file package/CI nêu trên chưa tồn tại. Khi cần sửa một ứng viên vì engine/type/runtime không phù hợp, ghi evidence lỗi, chọn version tương thích **trong Node 26 và stack đã chọn**, cập nhật pin/lock/docs đồng bộ. Chỉ việc đổi major Node/framework/route architecture mới cần quyết định phạm vi mới; chọn patch tương thích là công việc engineering thông thường.
+Khi cần sửa một ứng viên vì engine/type/runtime không phù hợp, ghi evidence lỗi, chọn version tương thích **trong Node 26 và stack đã chọn**, cập nhật pin/lock/docs đồng bộ. Chỉ việc đổi major Node/framework/route architecture mới cần quyết định phạm vi mới; chọn patch tương thích là công việc engineering thông thường.
 
 Không dùng `--force` hoặc `--legacy-peer-deps` để coi install lỗi là thành công. Không lấy `node_modules` hay lockfile backend làm nền. Toolchain backend và frontend là hai dependency graph riêng.
 
@@ -65,7 +65,7 @@ Không cần cài Node 26 hay build backend để xác nhận một commit chỉ
 
 ## 5. Ranh giới sử dụng thư viện
 
-Ionic là UI toolkit chính, React Router qua IonReactRouter là routing duy nhất, Query là server cache. React Hook Form giữ form input; DraftStore giữ bản nháp theo account/draft xuyên qua page lifetime. Không để Query refetch thay giá trị dirty. `IonInput` giữ chuỗi; custom events phải được adapter rõ ràng, không truyền number qua control để rồi mất precision.
+Ionic là UI toolkit chính, React Router qua IonReactRouter là routing duy nhất, Query là server cache. DraftStore giữ input theo account và draft xuyên qua page lifetime. Không để Query refetch thay giá trị dirty. `IonInput` giữ chuỗi; custom events phải được adapter rõ ràng, không truyền number qua control để rồi mất precision.
 
 Đối với Query mutations: explicit `retry: false`, `networkMode: 'always'`; app chặn known-offline trước dispatch. Không dùng mutation persistence/hydration hoặc `resumePausedMutations` để gửi lại. Read retry chỉ khi error taxonomy cho phép và generation/account vẫn đúng. [TanStack mutation guide][query-mutations].
 

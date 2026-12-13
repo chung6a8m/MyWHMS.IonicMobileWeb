@@ -1,6 +1,6 @@
 # Acceptance matrix — MyWHMS.IonicMobileWeb
 
-Ngày lập: **2026-12-14**. **IMW-00 chỉ là hồ sơ tài liệu; tất cả gate runtime dưới đây là NOT_VERIFIED.** Các trường hợp kế thừa từ [MobileWeb acceptance][source-acceptance] được đặt lại ID IMW và bổ sung đặc thù Ionic. Kết quả cũ không được sao chép thành PASS cho repo này.
+Ngày lập: **2026-12-14**. IMW-00 ghi đặc tả tài liệu. Các trường hợp kế thừa từ [MobileWeb acceptance][source-acceptance] được đặt lại ID IMW và bổ sung đặc thù Ionic. Xem receipt liên kết để biết ca, môi trường và phạm vi đã kiểm chứng.
 
 Phạm vi: [Mobile Sales MVP](../product/MOBILE_SALES_MVP.md). Contract: [API](../engineering/API_CONTRACT.md), [Session and drafts](../engineering/SESSION_AND_DRAFTS.md). Backend baseline hồ sơ: `03f70f882282daaafd5065207a0a6017d27d3df5`; khi chạy phải ghi backend/artifact thực tế và profile đã dùng.
 
@@ -21,7 +21,9 @@ Phạm vi: [Mobile Sales MVP](../product/MOBILE_SALES_MVP.md). Contract: [API](.
 | **IMW-G11 — Ionic lifecycle và dữ liệu** | Cached pages/Back/Forward giữ nguyên cả input đang nhập dở/không hợp lệ; enter/leave/subscription đúng; overlays đóng an toàn khi auth đổi. Mask/khóa đồng bộ trước suspend và giữ qua bfcache restore đến khi xác minh. Không giả định unmount hoặc guard cancel được navigation. | 01A/01B/01C/03 | NOT_VERIFIED |
 | **IMW-G12 — Persistence opt-in** | Namespace IMW/schema/version/expiry, quyền/kho/current Retrieve, nhiều tab/storage fail, pending/ACK/tombstone, không replay; cờ mặc định tắt và dữ liệu tổng hợp. | 03 | NOT_VERIFIED |
 
-Một increment có thể đóng một phần gate bằng evidence có phạm vi rõ. Ví dụ G08 ở Chromium viewport không đóng phần Android/iOS thật; G02 HTTP loopback không đóng HTTPS/device CA trust.
+Một increment có thể đóng một phần gate bằng evidence có phạm vi rõ. G08 tách viewport Chromium khỏi Android/iOS thật. G02 tách HTTP loopback, HTTPS và CA trust thiết bị.
+
+[IMW-01A LOCAL VERIFIED](IMW-01A.md) ghi G01 trên Windows và phần fixture của G02/G03/G04/G07/G08/G10/G11. Các ca live, CI hosted và thiết bị thật vẫn có trạng thái riêng.
 
 ## 2. Foundation, navigation và overlay
 

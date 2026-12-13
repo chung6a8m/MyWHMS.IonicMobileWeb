@@ -5,13 +5,13 @@ Read [docs/INDEX.md](docs/INDEX.md), [Owner decisions](docs/decisions/OWNER_DECI
 ## Scope and current state
 
 - This is the independent **Ionic React + React Router** mobile web client of MyWHMS. Keep TypeScript, Vite and TanStack Query. Do not reintroduce Ant Design Mobile, TanStack Router, SSR, native packaging or a second router without corresponding scope authorization.
-- IMW-00 is documentation only. There is no application, package lock, runtime CI, Caddy launcher or locally verified Ionic build yet. Implementation increments are PLANNED / NOT_VERIFIED. Source MobileWeb closeouts are reference evidence and never become this client's PASS or Owner acceptance.
+- IMW-00 is documentation only. See the roadmap and each increment receipt for the current runtime evidence. Source MobileWeb closeouts are reference evidence and never become this client's PASS or Owner acceptance.
 - Owner authorized the initial documentation commit to this repository. For later work, use one focused PR per increment and respect the current task's authorization. Do not auto-merge, deploy production or mutate another repository without applicable authorization. Routine implementation choices within the approved scope do not require repeated confirmation.
 - Keep actual Owner decisions separate from engineering defaults. Ask only when an unresolved business, data-retention or deployment policy would otherwise be invented. Existing backend business rules remain authoritative.
 
 ## Pinned boundaries
 
-- Frontend Node major is **26**; initial candidate **26.15.0**, npm **11.21.3**. Qualify and commit the exact compatible dependency set/lockfile in IMW-01A. Check official peer metadata; never force-install incompatible peers or silently downgrade Node.
+- Frontend Node pin is **26.15.0**, npm **11.21.3**. Keep direct dependencies exact and commit the lockfile. Check official peer metadata; never force-install incompatible peers or silently downgrade Node.
 - Backend baseline is MyWHMS main `03f70f882282daaafd5065207a0a6017d27d3df5`, API `mobile-v1`. Recheck source/delta before live integration; do not silently move to a branch such as `v2` or claim database support absent from main.
 - Backend remains on its own Node **24.23.0**. Prefer `Initialize-Dev.ps1 -BuildProfile LaptopWinX64 -NodeDirectory <backend-node>` for laptop preparation, or the documented build runner. `LaptopWinX64` is a script BuildProfile, not a .pubxml PublishProfile. `Start-Dev.ps1` reopens a selected published release and has no BuildProfile parameter. Backend CI stays Default.
 - Vite base `/im/`, IonReactRouter basename `/im`, APIs rooted at `/Services/` and `/Account/`. Prefix routes once. Do not overwrite the existing MobileWeb `/m/` deployment. Storage/build identifiers use the new client name.

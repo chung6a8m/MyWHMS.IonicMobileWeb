@@ -1,6 +1,6 @@
 # Roadmap MyWHMS.IonicMobileWeb
 
-Ngày lập: **2026-12-14**. **IMW-00 là hồ sơ tài liệu; toàn bộ increment runtime đang PLANNED, bằng chứng runtime NOT_VERIFIED.** Các closeout MW-* của MyWHMS.MobileWeb là nguồn tham khảo, không chuyển thành closeout IMW-*.
+Ngày lập: **2026-12-14**. IMW-00 ghi nền tảng tài liệu. Trạng thái runtime theo bảng dưới và receipt của từng increment. Closeout MW-* là nguồn tham khảo cho việc kế thừa.
 
 Nguồn kế thừa: [MyWHMS.MobileWeb tại `d88e96b6`][source-roadmap]. Backend được nâng đến main `03f70f882282daaafd5065207a0a6017d27d3df5`; xem [Backend baseline](../engineering/BACKEND_BASELINE.md). `mobile-v1` đã tồn tại ở backend này, do đó không lập một increment giả để “tạo lại” bootstrap đã có.
 
@@ -9,13 +9,13 @@ Nguồn kế thừa: [MyWHMS.MobileWeb tại `d88e96b6`][source-roadmap]. Backen
 | Increment | Đầu ra có thể review | Phụ thuộc | Gate trọng tâm | Trạng thái |
 |---|---|---|---|---|
 | **IMW-00** | Bộ tài liệu, decision register, baseline, hướng dẫn agent, kế hoạch và acceptance được commit | Chỉ thị khởi tạo hồ sơ của Owner | Nội dung, link, traceability, tính nhất quán | DOCUMENTED; không runtime PASS |
-| **IMW-01A** | Foundation Ionic React/React Router, toolchain Node 26, lockfile, shell `/im/`, UI fixture và CI frontend tối thiểu | IMW-00 | G01/G04/G08/G11 ở phạm vi mock | PLANNED |
+| **IMW-01A** | Foundation Ionic React/React Router, toolchain Node 26, lockfile, shell `/im/`, UI fixture và CI frontend tối thiểu | IMW-00 | G01/G04/G08/G11 ở phạm vi mock | [LOCAL VERIFIED](../acceptance/IMW-01A.md) |
 | **IMW-01B** | Session/bootstrap, list/detail/lookup thật và Caddy dev cùng origin | IMW-01A + backend baseline đã qualification | G02/G03/G04/G05/G11 | PLANNED |
 | **IMW-01C** | Create/Update/Retrieve Draft, revision, giữ input trong tab, recovery và khóa outcome unknown | IMW-01B | G03/G04/G05/G06/G07/G11 | PLANNED |
 | **IMW-01D** | Artifact live tĩnh, manifest, Caddy trial, release/rollback, stop/reopen laptop | IMW-01C | G02/G06/G08/G09/G10 | PLANNED |
 | **IMW-02** | Confirm/Cancel/Close và đối chiếu reservation theo backend hiện hữu | IMW-01D + giao phạm vi increment | G05/G07/G10; ca vòng đời đơn | PLANNED |
 | **IMW-03** | Khôi phục bản nhập IndexedDB opt-in với dữ liệu tổng hợp | IMW-01D; rà ảnh hưởng IMW-02 nếu đã có + giao phạm vi increment | G03/G07/G11/G12 | PLANNED |
-| **IMW-04** | Kiểm chứng thiết bị thật và hồ sơ pilot theo môi trường được chỉ định | Các increment được chọn cho pilot + quyết định quyền/dữ liệu/môi trường | G02/G05/G08/G09/G10 | PLANNED |
+| **IMW-04** | Hồ sơ pilot trên laptop với dữ liệu tổng hợp; thiết bị thật để NOT_VERIFIED theo OWN-IMW-07 | Các increment được chọn cho pilot + quyết định quyền/dữ liệu/môi trường | G02/G05/G08/G09/G10 | PLANNED |
 
 G10 áp dụng cho mọi increment có bằng chứng. [Ma trận gate và case](../acceptance/ACCEPTANCE_MATRIX.md) quy định trạng thái từng phần; một gate chỉ được đóng trong phạm vi đã thử.
 
@@ -73,6 +73,8 @@ Chưa bao gồm service worker, đồng bộ offline, native/Capacitor hoặc tu
 
 ## 8. IMW-04 — thiết bị và pilot
 
+Owner đã chốt phạm vi pilot laptop với dữ liệu tổng hợp. Giữ các ca Android Chrome và iOS Safari trên thiết bị thật ở trạng thái `NOT_VERIFIED` cho tới khi có lần kiểm chứng được giao riêng. [OWN-IMW-07](../decisions/OWNER_DECISIONS.md#1-quyết-định-được-giao-trong-phiên-này).
+
 Chốt môi trường/dataset/role được phép trước pilot; kiểm chứng quyền server là điều kiện cho dữ liệu thật. Lập danh sách browser/device thực tế để kiểm tra Android Chrome và iOS Safari trong phạm vi sử dụng dự kiến. Thử CA trust, keyboard/safe area, focus/overlay, lịch sử navigation, bfcache/background và giới hạn storage đã công bố.
 
 Hồ sơ pilot nêu host, client/backend artifact, cấu hình TLS, quyền tài khoản, dữ liệu sử dụng, rollback và người vận hành. Các quyết định DNS/go-live hoặc thay đổi chính sách Sales không được suy ra từ commit tài liệu này.
@@ -82,5 +84,7 @@ Hồ sơ pilot nêu host, client/backend artifact, cấu hình TLS, quyền tài
 Một PR/increment có đầu ra nhỏ, phạm vi kiểm chứng theo ảnh hưởng và receipt riêng. Reuse backend/workspace/dependencies khi phù hợp; không chạy lại mọi suite lịch sử vì một thay đổi UI. Evidence reuse giữ tested SHA, dataset và môi trường gốc, có phân tích delta; không đổi SHA của bằng chứng cũ thành HEAD mới.
 
 Owner acceptance, PR CI, main CI, laptop verification và real-device verification là các trạng thái riêng. Chỉ cập nhật `CLOSED` khi có quyết định và bằng chứng đúng phạm vi. [Testing policy](../engineering/TESTING_CI_POLICY.md) và [Acceptance matrix](../acceptance/ACCEPTANCE_MATRIX.md) là nguồn quản lý chi tiết.
+
+OWN-IMW-06 giao merge từng PR sau closeout `LOCAL VERIFIED` trên laptop. CI giữ kết quả theo run/SHA riêng và chạy theo branch rules hiện hành.
 
 [source-roadmap]: https://github.com/chung6a8m/MyWHMS.MobileWeb/blob/d88e96b61aad551fbcf353a8b5f77e2e91f085bc/docs/roadmap/ROADMAP.md
